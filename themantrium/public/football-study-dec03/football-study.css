@@ -1,0 +1,14 @@
+#temple-pages .football-study-chapter .fc-study-emblem img {
+  object-fit: contain;
+  padding: 8%;
+  box-sizing: border-box;
+  background: #1d2929;
+}
+#temple-pages .football-study-chapter .fc-study-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+#temple-pages .football-study-chapter .study-metrics a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}

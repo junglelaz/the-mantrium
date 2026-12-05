@@ -1,6 +1,6 @@
 # The Mantrium
 
-The interactive 3D sanctuary at [www.mantrium.io](https://www.mantrium.io/). This review snapshot contains the fluid251 source, local Three.js dependencies, scene assets and PHP endpoints.
+The interactive 3D sanctuary at [www.mantrium.io](https://www.mantrium.io/). This snapshot reflects the live site as of 5 December 2026, including local Three.js dependencies, scene assets, public pages and PHP endpoints.
 
 ## Project focus
 
@@ -10,7 +10,7 @@ An exploration of spatial storytelling and an immersive portfolio experience, co
 
 ## Review the experience
 
-The domain-root [index.html](index.html) points to the [hall entry file](themantrium/index.html). Assets and API requests resolve under `/themantrium/` so existing visitor sessions carry over. The [arrival sequence](themantrium/arrival-fluid251.js) loads the [scene and controls](themantrium/app-fluid251.js). [Cloud rendering](themantrium/clouds-fluid251.js) handles ambient drift, orb movement and desktop hover. [Temple interiors](themantrium/interiors-fluid251.js) and [reading panels](themantrium/temple-pages-fluid248.js) handle the portfolio experience. Server-side handlers live in [api](themantrium/api/).
+The domain-root [entry page](index.html) loads the [arrival sequence](themantrium/arrival.6ec657cce4.js) and the assets under `/themantrium/`. Server-side handlers live in [api](themantrium/api/), and the [Interior Studio](interior-studio/) uses server-side configuration and content outside the public document root.
 
 ## Run locally
 

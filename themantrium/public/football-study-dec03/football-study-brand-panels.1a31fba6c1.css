@@ -1,0 +1,79 @@
+#temple-pages .football-study-chapter .fc-study-emblem img {
+  object-fit: contain;
+  padding: 0;
+  box-sizing: border-box;
+  background: #1d2929;
+}
+#temple-pages .football-study-chapter .fc-study-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+
+#temple-pages .football-study-chapter .fc-study-website-thumb img {
+  object-fit: contain;
+  object-position: top center;
+  background: #f4f5f1;
+}
+
+#temple-pages .football-study-chapter .fc-brand-panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.7rem 0.7rem 0.6rem;
+  box-sizing: border-box;
+  border: 1px solid rgba(245, 246, 242, 0.38);
+  border-radius: 0.45rem;
+  background: #1e1f20;
+}
+#temple-pages .fc-brand-panel .comparison-placeholder {
+  min-width: 0;
+  margin: 0;
+}
+#temple-pages .fc-brand-panel figcaption {
+  min-height: 2.3em;
+  padding: 0.35rem;
+  text-align: center;
+  color: #f5f6f2;
+}
+#temple-pages .fc-brand-panel .study-image {
+  display: block;
+  aspect-ratio: auto;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+#temple-pages .fc-brand-panel .study-image:is(:hover, :focus-visible) {
+  border-color: rgba(245, 246, 242, 0.62);
+}
+#temple-pages .fc-brand-panel .study-image img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  display: block;
+  object-fit: contain;
+  background: #1e1f20;
+}
+#temple-pages .fc-brand-panel .study-image > span {
+  text-align: center;
+  background: transparent;
+}
+
+.crystal-viewer .crystal-glass {
+  transition: opacity 440ms ease-in-out;
+}
+.crystal-viewer[data-mode="image"]:has(.crystal-scroll > img:first-child:is([src*="/before-grading"], [src*="/after-grading"])) .crystal-glass {
+  opacity: 0.84;
+}
+.crystal-viewer[data-orb-image="full"] .crystal-scroll img[src$="/emblem-construction-square.jpeg"] {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .crystal-viewer .crystal-glass {
+    transition: none;
+  }
+}

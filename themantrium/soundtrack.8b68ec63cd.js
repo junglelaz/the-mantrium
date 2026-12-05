@@ -1,0 +1,99 @@
+// All six exports share the same eight-bar downbeat and sample count.
+const tracks = [
+  "./public/soundtrack/loop-1.9a30adcd78.m4a",
+  "./public/soundtrack/loop-2.3f725bcf0c.m4a",
+  "./public/soundtrack/loop-3.717695dfe1.m4a",
+  "./public/soundtrack/loop-4.6b66242751.m4a",
+  "./public/soundtrack/loop-5.f1ce6315d5.m4a",
+  "./public/soundtrack/loop-6.0f44e6e615.m4a"
+];
+const loopSeconds = 884783 / 44100;
+const mixLevel = 0.35;
+
+export class Score {
+  constructor() {
+    this.enabled = false;
+    this.visited = new Set();
+    this.unlocked = new Set([0]);
+    this.playing = new Set();
+    this.loading = false;
+    this.epoch = null;
+    this.retryTimer = 0;
+    this.retryDelay = 1500;
+  }
+
+  async start() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = mixLevel;
+      this.master.connect(this.ctx.destination);
+      this.enabled = true;
+    }
+    if (this.ctx.state !== 'running') await this.ctx.resume();
+    this.loadUnlocked();
+  }
+
+  visitTemple(index) {
+    if (!Number.isInteger(index) || index < 0 || index > 3 || this.visited.has(index)) return;
+    this.visited.add(index);
+    this.unlock(this.visited.size);
+  }
+
+  unlock(layer) {
+    if (this.unlocked.has(layer)) return;
+    // Each layer builds on the ones before it, including direct Sanctum entry.
+    for (let index = 0; index <= layer; index++) this.unlocked.add(index);
+    this.loadUnlocked();
+  }
+
+  async loadUnlocked() {
+    if (this.loading || !this.enabled || this.ctx?.state !== 'running') return;
+    this.loading = true;
+    clearTimeout(this.retryTimer);
+    try {
+      // A new visit during a download is picked up by the same iterator.
+      for (const layer of this.unlocked) {
+        if (!this.enabled) break;
+        if (this.playing.has(layer)) continue;
+        const response = await fetch(new URL(tracks[layer], import.meta.url));
+        if (!response.ok) throw new Error('Soundtrack request failed');
+        const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+        this.join(layer, buffer);
+        this.retryDelay = 1500;
+      }
+    } catch {
+      this.retryTimer = setTimeout(() => this.loadUnlocked(), this.retryDelay);
+      this.retryDelay = Math.min(30000, this.retryDelay * 2);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  join(layer, buffer) {
+    const c = this.ctx;
+    const when = c.currentTime + 0.035;
+    if (this.epoch === null) this.epoch = when;
+    const length = Math.min(loopSeconds, buffer.duration);
+    const phase = (when - this.epoch) % length;
+    const source = c.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopEnd = length;
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(1, when + (layer === 0 ? 0.06 : loopSeconds / 8));
+    source.connect(gain).connect(this.master);
+    source.start(when, phase);
+    this.playing.add(layer);
+  }
+
+  mute() {
+    this.enabled = !this.enabled;
+    this.master.gain.setTargetAtTime(this.enabled ? mixLevel : 0, this.ctx.currentTime, 0.06);
+    if (this.enabled) this.start().catch(() => {});
+    return this.enabled;
+  }
+
+  cue(kind){if(!this.ctx||!this.master)return;const c=this.ctx,t=c.currentTime,duration=kind==='lowering'?4:2.4,b=c.createBuffer(1,c.sampleRate*duration,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*.2;const src=c.createBufferSource();src.buffer=b;const filter=c.createBiquadFilter();filter.type='lowpass';filter.frequency.setValueAtTime(kind==='lowering'?85:450,t);filter.frequency.exponentialRampToValueAtTime(kind==='lowering'?45:60,t+duration);const gain=c.createGain();gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(kind==='lowering'?.2:.1,t+.4);gain.gain.linearRampToValueAtTime(0,t+duration);src.connect(filter).connect(gain).connect(this.master);src.start(t);src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect()};}
+}

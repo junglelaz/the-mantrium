@@ -14,8 +14,8 @@ function placeScreenPoint(camera,orb,anchor,amount=1){camera.updateMatrixWorld()
 export function screenRadius(camera,orb){camera.updateMatrixWorld();const depth=-viewPoint.copy(orb.position).applyMatrix4(camera.matrixWorldInverse).z;return orb.geometry.parameters.radius*orb.scale.x/(depth*Math.tan(T.MathUtils.degToRad(camera.fov/2)));}
 export function matchScreenRadius(camera,orb,radius,amount=1){camera.updateMatrixWorld();const depth=-viewPoint.copy(orb.position).applyMatrix4(camera.matrixWorldInverse).z;const scale=radius*depth*Math.tan(T.MathUtils.degToRad(camera.fov/2))/orb.geometry.parameters.radius;orb.scale.setScalar(T.MathUtils.lerp(1,scale,amount));}
 // Approach the physical doorway, cross its threshold, then reveal the interior.
-export function createInteriors(renderer,sites,orbMaterial){
- const screenshotOrb=createScreenshotOrb();
+export function createInteriors(renderer,sites,orbMaterial,getAudioContext){
+ const screenshotOrb=createScreenshotOrb(getAudioContext);
  const state={index:-1,blend:0,target:0,x:0,z:8,elapsed:0};
  const mobileFraming=matchMedia('(pointer:coarse), (max-width:650px)');
  const frontCaps=[new T.Vector3(-10.6,7.15,10.6),new T.Vector3(10.6,7.15,10.6)];
@@ -296,5 +296,6 @@ export function createInteriors(renderer,sites,orbMaterial){
   renderer.render(screen,camera);
  }
 
- return {state,enter,leave,move,update,render,hideArrivalOrb(){deferOrb=true;if(state.index>=0)rooms[state.index].orb.visible=false;},returnImmediately(){pages.reset();selection=null;document.body.classList.remove('interior-active');if(state.index>=0){state.index=-1;state.blend=0;settle=0;exitReveal=0;reveal=0;deferOrb=false;entry?.prepareExit?.();orbMaterial.uniforms.glitch.value=0;onExit();}},get near(){return near}};
+ return {get room(){return rooms[state.index]||null},get exploring(){return state.blend===1 && state.target===1 && pages.mode==="gallery" && !selection},state,enter,leave,move,update,render,hideArrivalOrb(){deferOrb=true;if(state.index>=0)rooms[state.index].orb.visible=false;},returnImmediately(){pages.reset();selection=null;document.body.classList.remove('interior-active');if(state.index>=0){state.index=-1;state.blend=0;settle=0;exitReveal=0;reveal=0;deferOrb=false;entry?.prepareExit?.();orbMaterial.uniforms.glitch.value=0;onExit();}},get near(){return near}};
 }
+

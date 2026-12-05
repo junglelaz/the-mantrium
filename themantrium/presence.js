@@ -17,8 +17,8 @@ function recordPoint(trail,stamp,player){
 // once, including turns and changes of elevation between presence requests.
 function receiveTrail(peer,snapshot,stamp,first){
  if(first){peer.played=peer.latest=stamp;return;}
- if(stamp===peer.latest)return;
- if(stamp<peer.latest||stamp-peer.played>trailWindow+1000){
+ if(stamp<=peer.latest)return;
+ if(stamp-peer.played>trailWindow+1000){
   peer.queue.length=0;
   peer.played=peer.latest=stamp-1200;
  }
@@ -56,6 +56,15 @@ export function createPresence(scene,navigation,onSharedOpening,onViewVisitor,sp
  const ring=new T.Mesh(new T.RingGeometry(.7,.75,64),new T.MeshBasicMaterial({color:'#cdebd9',transparent:true,opacity:0,side:T.DoubleSide,depthWrite:false}));
  ring.visible=false;ring.rotation.x=-Math.PI/2;group.add(ring);let pulseAge=10;
  const visit=globalThis.crypto?.randomUUID?.()||'';
+ let focusAt=document.hasFocus() && !document.hidden ? Date.now() : 0;
+ function claimPosition(){
+  if(document.hidden || !document.hasFocus())return;
+  focusAt=Date.now();
+  trail.length=0;
+  lastSample=-Infinity;
+ }
+ window.addEventListener('focus',claimPosition);
+ document.addEventListener('visibilitychange',claimPosition);
  let pendingOpening=false,receivedOpening=null;
  const pointer=matchMedia('(pointer:coarse)');
  const pulseLabel=()=>pointer.matches?'Send a pulse':'Send a pulse · P';
@@ -83,10 +92,16 @@ export function createPresence(scene,navigation,onSharedOpening,onViewVisitor,sp
   p.mesh.material.emissiveIntensity=snapshot.pulse>p.pulse?1.65:.8;p.pulse=snapshot.pulse||0;
  }
 
- function update(dt,player,pigments,active,entered){
+ let currentZone='';
+ function update(dt,player,pigments,active,entered,zone,world,allowInput){
+  if(group.parent!==world)world.add(group);
+  if(currentZone!==zone){
+   for(const peer of peers.values()){speech?.setVisitorSpeech(peer,null);group.remove(peer.mesh);peer.mesh.geometry.dispose();peer.mesh.material.dispose();}
+   peers.clear();currentZone=zone;trail.length=0;lastSample=-Infinity;lastSent=null;pulse=false;pulseAge=10;
+  }
   const now=performance.now(),tick=Math.round(performance.timeOrigin+now);
-  if(active!==enabled){trail.length=0;lastSample=-Infinity;}
-  enabled=active;group.visible=active;
+  if(!active){trail.length=0;lastSample=-Infinity;}
+  enabled=active&&allowInput;group.visible=enabled;
   if(button.hidden===active)button.hidden=!active;
   cooldown=Math.max(0,cooldown-dt);if(button.disabled!==(cooldown>0))button.disabled=cooldown>0;
   const label=cooldown>0?'Pulse ready in '+Math.ceil(cooldown)+'s':pulseLabel();if(button.textContent!==label)button.textContent=label;
@@ -120,19 +135,21 @@ export function createPresence(scene,navigation,onSharedOpening,onViewVisitor,sp
   lastAttempt=now;busy=true;const gesture=pulse;pulse=false;
   lastSent={x:player.x,y:player.height,z:player.z,pigments,speech:message};
   if(active)recordPoint(trail,tick,player);
-  const packet={...lastSent,zone:active?'hall':'secret',visit,opened:pendingOpening,pulse:gesture,tick,trail:active?trail:[]};
+  const packet={...lastSent,zone,visit,focusAt,opened:pendingOpening,pulse:gesture,tick,trail:active?trail:[]};
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
   fetch('api/presence.php',{signal:controller.signal,method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet)})
    .then(r=>{if(!r.ok)throw Error('Presence unavailable');return r.json();})
    .then(data=>{
+    if(data.passive)return;
     if(data.announced)pendingOpening=false;
     const opening=data.opening||(data.shared?'initial':null);
     if(opening&&opening!==receivedOpening){receivedOpening=opening;onSharedOpening();}
     const time=performance.now(),seen=new Set();
-    for(const snapshot of (enabled&&active?data.peers:[])||[]){seen.add(snapshot.id);accept(snapshot,time);}
+    for(const snapshot of (enabled&&active&&currentZone===zone?data.peers:[])||[]){if(zone==='secret' && snapshot.y>-55)continue;seen.add(snapshot.id);accept(snapshot,time);}
     for(const [id,p] of peers)if(!seen.has(id)&&(!enabled||time-p.lastSeen>=2400))p.alive=false;
    }).catch(()=>{retryAfter=performance.now()+1500;})
    .finally(()=>{clearTimeout(timeout);busy=false;});
  }
  return {announceOpening(){pendingOpening=true;},sendPulse,get bodies(){return [...peers.values()].filter(p=>p.alive&&p.mesh.visible&&p.solid).map(p=>({owner:p,x:p.mesh.position.x,z:p.mesh.position.z,y:p.mesh.position.y,radius:.65}));},update};
 }
+

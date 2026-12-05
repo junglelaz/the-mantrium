@@ -17,6 +17,16 @@ if($message===''||strlen($message)>960)fail(400,'Invalid message');
 $names=['Sage','Observer','Oracle','Guru'];$nearby=$input['nearby']??[];
 if(!is_array($nearby))fail(400,'Invalid recipients');
 $nearby=array_values(array_intersect($names,array_filter($nearby,'is_string')));
+if (in_array('Guru', $nearby, true)) {
+    $localReplies = [];
+    foreach ($nearby as $guide) {
+        $localReplies[$guide] = $guide === 'Guru'
+            ? 'My Human Design readings now run here in the Sanctum. Reload to explore the Sleeping Phoenix with me.'
+            : 'Return to the crossing to talk with me.';
+    }
+    echo json_encode(['replies' => $localReplies]);
+    exit;
+}
 if(!$nearby)fail(400,'No nearby guides');
 $configFile=dirname(__DIR__,3).'/mantrium-private/openai.json';
 $config=is_file($configFile)?json_decode(file_get_contents($configFile),true):[];

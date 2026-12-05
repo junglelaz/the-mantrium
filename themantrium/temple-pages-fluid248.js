@@ -1,6 +1,6 @@
 import {threePMStory} from './threepm-story.js?v=spacing237';
-import {jungleLazStudy} from './jungle-laz-study.js?v=orb-media1';
-import {true2natureStudy} from './true2nature-study.js?v=spacing237';
+import {jungleLazStudy} from './jungle-laz-study.js?v=artist-pa2';
+import {true2natureStudy} from './true2nature-study.js?v=collection8';
 // Project and case-study descriptions supplied by Mantrium. Comparison media awaits delivery.
 const projects=[
  {
@@ -126,7 +126,32 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
  for(const event of ['wheel','touchmove'])root.addEventListener(event,e=>{if(opening && !(event==='touchmove' && touchReading.matches)){e.preventDefault();e.stopImmediatePropagation();}},{capture:true,passive:false});
  let index=-1,item=-1,mode='gallery',progress=0,active=0,orbAnchor={x:.72,y:.1},hasScrolled=false,closeTimer=null;
  root.querySelector('[data-exit]').onclick=()=>{leave()};back.onclick=()=>closePage();
- for(const event of ['wheel','touchmove'])root.addEventListener(event,e=>e.stopPropagation(),{passive:true});
+ for(const event of ['wheel','touchmove'])root.addEventListener(event,e=>{if(mode!=='gallery')e.stopPropagation();},{passive:true});
+ let lastPreview=null;
+ function previewAt(stage,focusY){
+  if(index!==1 || touchReading.matches)return;
+  const rows=[];
+  for(const link of stage.querySelectorAll('a.study-image,a.study-video')){
+   const rect=link.getBoundingClientRect();
+   if(!rect.height || rect.bottom<=0 || rect.top>=innerHeight)continue;
+   let row=rows.find(row=>Math.min(rect.bottom,row.bottom)>Math.max(rect.top,row.top)+2);
+   if(!row){row={top:rect.top,bottom:rect.bottom,links:[]};rows.push(row);}
+   row.links.push(link);
+  }
+  const distance=row=>Math.max(0,row.top-focusY,focusY-row.bottom);
+  rows.sort((a,b)=>distance(a)-distance(b));
+  const row=rows[0];
+  let link=null;
+  if(row){
+   const span=Math.max(row.bottom-row.top,innerHeight*.28);
+   const progress=.5+(focusY-(row.bottom+row.top)/2)/span;
+   link=row.links[Math.min(row.links.length-1,Math.max(0,Math.floor(progress*row.links.length)))];
+  }
+  if(link!==lastPreview){
+   lastPreview=link;
+   dispatchEvent(new CustomEvent('mantrium:preview',{detail:link}));
+  }
+ }
  function updateReading(){
   if(root.hidden||mode!=='reading')return;
   if(reading.scrollTop>80)hasScrolled=true;else if(!touchReading.matches&&hasScrolled&&reading.scrollTop<=2){closePage();return;}
@@ -134,6 +159,7 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
   const focusY=innerHeight*.56;
   let current=stages[0];active=0;
   for(const stage of stages){if(stage.getBoundingClientRect().top<focusY){current=stage;active=Number(stage.dataset.section)||0;}}
+  previewAt(current,focusY);
   chapters.forEach((section,i)=>section.classList.toggle('illuminated',section===current));
   const mobile=innerWidth<=650,left=innerWidth*(mobile?.17:.32),right=innerWidth*(mobile?.83:.68);
   let x=current.dataset.orbSide==='left'?left:right,y=focusY;
@@ -203,6 +229,7 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
   return titles.map((title,i)=>{const side=i%2?'right':'left';return `<section class="chapter comparison-chapter copy-${side}" data-orb-side="${side==='left'?'right':'left'}"><div class="chapter-copy"><div class="chapter-meta"><span class="section-number">${String(i+4).padStart(2,'0')}</span><span>${i===5?'PERFORMANCE':'BEFORE & AFTER'}</span></div><h2>${title}</h2><div class="comparison-pair">${['Before','After'].map(label=>`<figure class="comparison-placeholder"><figcaption>${label}</figcaption><div class="comparison-empty" role="img" aria-label="${label} ${title.toLowerCase()} placeholder"><span aria-hidden="true">+</span><small>${i===5?'Speed-test result pending':'Screenshot pending'}</small></div></figure>`).join('')}</div>${i===5?'<p class="comparison-caption">Google speed-test screenshots and verified scores will appear here.</p>':''}</div></section>`;}).join('');
  }
  function openPage(which=-1){
+  lastPreview=null;
   cancelOpening();stopArrowScroll();opening=true;fadeReady=false;cameraReady=false;reading.setAttribute('aria-busy','true');dispatchEvent(new Event('mantrium:reading-open'));
  clearTimeout(closeTimer);closeTimer=null;hasScrolled=false;reading.classList.remove('closing');onOpen();item=which;mode='reading';root.dataset.temple=['creation','knowledge','intelligence','origin'][index];
   const data=index<2?(index===0?projects:studies)[which]:direct[index];
@@ -242,3 +269,4 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
  function initialize(i){index=i;root.style.setProperty('--temple-accent',['#e1c48c','#b0c6ef','#a7e1d3','#d6bde9'][i]);root.querySelector('.temple-caption').textContent='TEMPLE OF '+['CREATION','KNOWLEDGE','INTELLIGENCE','ORIGIN'][i];if(i<2){root.querySelector('.gallery-heading p').innerHTML='Move towards a pedestal<span class="tile-hint">, or choose its tile</span>.';const list=i===0?projects:studies;labels.innerHTML=list.map((p,j)=>`<button class="pedestal-choice" data-pedestal="${j}"><small>0${j+1} · ${i===0?'PROJECT':'STUDY'}</small><strong>${p.name}</strong><span>Explore</span></button>`).join('');labels.querySelectorAll('button').forEach(b=>b.onclick=()=>select(Number(b.dataset.pedestal)));root.querySelector('.gallery-heading .eyebrow').textContent=i===0?'THE TEMPLE OF CREATION':'THE TEMPLE OF KNOWLEDGE';root.querySelector('.gallery-heading h2').innerHTML=i===0?'Possibility,<br>given form.':'Behind the finished form.';showGallery()}else showGallery();}
  return {get hoveredPedestal(){if(root.hidden||mode!=='gallery')return -1;const tile=labels.querySelector('.pedestal-choice:hover,.pedestal-choice:focus-visible');return tile?Number(tile.dataset.pedestal||0):-1;},setInputReady(ready){cameraReady=ready;unlockOpening();},get orbAnchor(){return orbAnchor},get mode(){return mode},get progress(){return progress},get activeSection(){return active},get item(){return item},openPage,hide,fadeExit,reset(){clearTimeout(closeTimer);closeTimer=null;index=-1;hasScrolled=false;hide()},update(i,ready,exitPosition){if(!ready){hide();return}if(index!==i){initialize(i);galleryButtons=[...labels.querySelectorAll('button')];}const wasHidden=root.hidden;if(wasHidden){root.hidden=false;document.body.classList.add('temple-ui');updateReading();const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;root.querySelectorAll('.gallery-heading>.eyebrow,.gallery-heading>h2,.gallery-heading>p').forEach((element,i)=>element.animate([{opacity:0},{opacity:1}],{duration:reduce?160:1000,delay:reduce?0:i*100,easing:'ease-out',fill:'backwards'}));}document.body.classList.toggle('temple-reading-open',mode==='reading'||mode==='returning');document.body.classList.toggle('temple-gallery',mode==='gallery');exit.hidden=mode!=='gallery'||(!touchReading.matches&&(!exitPosition||exitPosition.z>1||exitPosition.x<40||exitPosition.x>innerWidth-12||exitPosition.y<80||exitPosition.y>innerHeight-30));if(exitPosition&&!touchReading.matches){exit.classList.toggle('exit-label-left',innerWidth<=650&&exitPosition.x>innerWidth-165);exit.style.left=exitPosition.x+'px';exit.style.setProperty('--exit-x',exitPosition.x+'px');const labelY=innerWidth<=650&&innerHeight<=650?innerHeight*.38:exitPosition.y;exit.style.top=labelY+'px';const lineDy=exitPosition.y-labelY;exit.style.setProperty('--exit-line-length',Math.hypot(16,lineDy)+'px');exit.style.setProperty('--exit-line-angle',Math.atan2(lineDy,16)+'rad');}if(mode==='gallery'&&!touchReading.matches)galleryButtons.forEach((b,j)=>{b.style.left=(innerWidth/2+(index<2?j-1:0)*(innerWidth<=650?(innerWidth-24)/3:210))+'px';b.style.top=(innerWidth<=650?Math.min(innerHeight*.65,innerHeight-285):(innerHeight<520?innerHeight-145:innerHeight*.79))+'px'})}};
 }
+

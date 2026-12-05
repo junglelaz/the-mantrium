@@ -58,8 +58,28 @@ export function templeFloorHeight(t,x,z){
  const toward=(x-t.x)*dx+(z-t.z)*dz;
  return Math.max(STEP_TOP-STAIR_RISE,Math.min(STEP_TOP,STEP_TOP-(STAIR_RISE/STAIR_RUN)*(toward-(half-STAIR_RUN))));
 }
+export function templeApproaches(temples,polygons){
+ const approaches=[];
+ for(const temple of temples.filter(t=>Math.abs(t.x)<1)){
+  const direction=Math.sign(temple.z);
+  for(const side of [-1,1]){
+   const nx=side/Math.SQRT2,nz=-direction/Math.SQRT2;
+   let pathDistance=Infinity;
+   for(const polygon of polygons.slice(2))for(let j=0;j<polygon.length;j++){
+    const a=polygon[j],b=polygon[(j+1)%polygon.length],ex=b[0]-a[0],ez=b[1]-a[1],ax=a[0]-temple.x,az=a[1]-temple.z,det=nx*ez-nz*ex;
+    if(Math.abs(det)<1e-8)continue;
+    const distance=(ax*ez-az*ex)/det,u=(ax*nz-az*nx)/det;
+    if(distance>3&&u>=0&&u<=1)pathDistance=Math.min(pathDistance,distance);
+   }
+   if(!Number.isFinite(pathDistance))continue;
+   approaches.push({temple,nx,nz,pathDistance});
+  }
+ }
+ return approaches;
+}
 export function createNavigation(polygons,temples){
  const obstacles=[];
+ const approaches=templeApproaches(temples,polygons);
  const edgeProbes=Array.from({length:64},(_,i)=>[Math.cos(i*Math.PI/32)*ORB_RADIUS,Math.sin(i*Math.PI/32)*ORB_RADIUS]);
  // A point only needs exact containment tests for outlines touching its grid cell.
  const cells=new Map(),cellSize=6;
@@ -90,7 +110,10 @@ export function createNavigation(polygons,temples){
   }
   // The polar approaches supply a floor only in open space. Where an actual
   // deck exists, keep its height through the descent and under the bridge.
-  if(!hs.length && ((x/11)**2+((z+31)/9)**2<=1||(x/11)**2+((z-31)/9)**2<=1))hs.push(.15);
+  if(!hs.length)for(const {temple,nx,nz,pathDistance} of approaches){
+   const dx=x-temple.x,dz=z-temple.z,along=dx*nx+dz*nz;
+   if(along>=0 && along<=pathDistance+.15 && Math.abs(dx*nz-dz*nx)<=1.05){hs.push(.15);break;}
+  }
   for(const t of temples)if(Math.abs(x-t.x)+Math.abs(z-t.z)<=(Math.abs(t.x)>20?6.25:5.05)/Math.SQRT2)hs.push(templeFloorHeight(t,x,z));
   return hs;
  }
@@ -154,3 +177,4 @@ export function createNavigation(polygons,temples){
  }
  const api={surfaces,valid,move,obstacles,orbs:[],movingOrb:null,heightTransform:null};return api;
 }
+

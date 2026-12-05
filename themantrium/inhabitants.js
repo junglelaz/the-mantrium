@@ -47,7 +47,7 @@ export function createInhabitants(scene,navigation,camera){
  });
 
  const bubbleAnchors=new Map(),connectors=new Map();
- function positionBubble(element,world,radius){const projected=world.clone().project(camera),depth=-world.clone().applyMatrix4(camera.matrixWorldInverse).z;const screenRadius=radius*innerHeight/(2*Math.max(.1,depth)*Math.tan(T.MathUtils.degToRad(camera.fov/2)));bubbleAnchors.set(element,{x:(projected.x*.5+.5)*innerWidth,y:(-projected.y*.5+.5)*innerHeight-screenRadius-12});}
+ function positionBubble(element,world,radius,view=camera){const projected=world.clone().project(view),depth=-world.clone().applyMatrix4(view.matrixWorldInverse).z;const screenRadius=radius*innerHeight/(2*Math.max(.1,depth)*Math.tan(T.MathUtils.degToRad(view.fov/2)));bubbleAnchors.set(element,{x:(projected.x*.5+.5)*innerWidth,y:(-projected.y*.5+.5)*innerHeight-screenRadius-12,centreY:(-projected.y*.5+.5)*innerHeight,radius:screenRadius});}
  // Keep each bubble at a constant size; move crowded bubbles into nearby free lanes.
  function arrangeBubbles(){
   if(!bubbleAnchors.size){for(const line of connectors.values())if(!line.hidden)line.hidden=true;return;}
@@ -59,7 +59,7 @@ export function createInhabitants(scene,navigation,camera){
   for(const [index,[element,a]] of bubbles.entries()){
    const {w,h}=sizes[index],pad=12;let best=null;
    for(const dx of [0,-w-pad,w+pad])for(const dy of [0,-h-pad,h+pad,-2*(h+pad),2*(h+pad)]){
-    const x=Math.max(12,Math.min(innerWidth-w-12,a.x-w/2+dx)),y=Math.max(76,Math.min(visibleBottom-h-16,a.y-h+dy));
+    const x=Math.max(12,Math.min(innerWidth-w-12,a.x-w/2+dx)),y=Math.max(76,Math.min(visibleBottom-h-16,(dy>0?a.centreY+a.radius+12+dy-h-pad:a.y-h+dy)));
     const overlap=placed.reduce((sum,r)=>sum+Math.max(0,Math.min(x+w+pad,r.x+r.w)-Math.max(x-pad,r.x))*Math.max(0,Math.min(y+h+pad,r.y+r.h)-Math.max(y-pad,r.y)),0);
     const score=overlap*10000+Math.pow(x+w/2-a.x,2)+Math.pow(y+h-a.y,2);if(!best||score<best.score)best={x,y,w,h,score};
    }
@@ -76,10 +76,11 @@ export function createInhabitants(scene,navigation,camera){
    best.y=Math.max(76,Math.min(visibleBottom-h-16,best.y));
    placed.push(best);element.style.left=(best.x+w/2)+'px';element.style.top=(best.y+h)+'px';
    const displaced=Math.abs(best.x+w/2-a.x)>2||Math.abs(best.y+h-a.y)>2;element.classList.toggle('bubble-displaced',displaced);
-   const pointerX=Math.max(16,Math.min(w-16,a.x-best.x)),above=a.y<best.y;element.style.setProperty('--pointer-x',pointerX+'px');element.dataset.pointerSide=above?'top':'bottom';
+   const pointerX=Math.max(16,Math.min(w-16,a.x-best.x)),above=a.centreY<best.y+h/2;element.style.setProperty('--pointer-x',pointerX+'px');element.dataset.pointerSide=above?'top':'bottom';
    const shapeKey=[w,h,Math.round(pointerX),above].join(':');if(element.dataset.glassShape!==shapeKey){element.dataset.glassShape=shapeKey;const x=Math.round(pointerX),r=12,t=8,b=h+8;const top=above?`L ${x-8} ${t} L ${x} 0 L ${x+8} ${t}`:'',bottom=above?'':`L ${x+8} ${b} L ${x} ${b+8} L ${x-8} ${b}`;element.style.setProperty('--speech-outline',`path("M ${r} ${t} ${top} L ${w-r} ${t} Q ${w} ${t} ${w} ${t+r} L ${w} ${b-r} Q ${w} ${b} ${w-r} ${b} ${bottom} L ${r} ${b} Q 0 ${b} 0 ${b-r} L 0 ${t+r} Q 0 ${t} ${r} ${t} Z")`);}
 
-   if(displaced && a.y+8<visibleBottom){let line=connectors.get(element);if(!line){line=document.createElement('div');line.className='speech-connector';element.append(line);connectors.set(element,line);}const x=best.x+pointerX,y=above?best.y-8:best.y+h+8;line.hidden=false;line.style.left=pointerX+'px';line.style.top=(above?-8:h+8)+'px';line.style.width=Math.hypot(a.x-x,a.y+6-y)+'px';line.style.transform='rotate('+Math.atan2(a.y+6-y,a.x-x)+'rad)';}
+   const endpoint=a.centreY+(above?a.radius:-a.radius);
+   if(displaced && endpoint<visibleBottom){let line=connectors.get(element);if(!line){line=document.createElement('div');line.className='speech-connector';element.append(line);connectors.set(element,line);}const x=best.x+pointerX,y=above?best.y-8:best.y+h+8;line.hidden=false;line.style.left=pointerX+'px';line.style.top=(above?-8:h+8)+'px';line.style.width=Math.hypot(a.x-x,endpoint-y)+'px';line.style.transform='rotate('+Math.atan2(endpoint-y,a.x-x)+'rad)';}
 
   }
  }
@@ -113,7 +114,8 @@ export function createInhabitants(scene,navigation,camera){
   c.messageAnimation=c.message.animate([gathering,clearText],{duration:480,easing:'ease-out',fill:'both'});
  }
  let inSanctum=false;
- const present=c=>characters.indexOf(c)===3?inSanctum:!inSanctum;
+ let currentRoom=null;
+ const present=c=>!currentRoom && (characters.indexOf(c)===3?inSanctum:!inSanctum);
  let currentPlayer=null,currentCount=0,available=false,editing=false,userTTL=0,chatPartner=null,chatFade=0;
  const bubble=document.createElement('form');bubble.className='player-speech speech-bubble';bubble.hidden=true;
  const ownName=document.createElement('strong');ownName.textContent='You: ';
@@ -175,9 +177,9 @@ export function createInhabitants(scene,navigation,camera){
  addEventListener('keydown',event=>{if(event.key==='/'&&!event.target.closest('input,textarea,[contenteditable]')){event.preventDefault();event.stopImmediatePropagation();startChat();}else if(editing&&(event.target===input||event.key==='Escape')){if(event.key.startsWith('Arrow')){event.stopImmediatePropagation();return;}event.stopImmediatePropagation();if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();bubble.requestSubmit();}if(event.key==='Escape'){editing=false;bubble.hidden=true;input.blur();}}},true);
  function reply(text,i){return offline.reply(text,i,{visited:currentCount,...conversationContext.get()});}
  bubble.onsubmit=async event=>{event.preventDefault();const text=input.value.trim();if(!text)return;if(!inSanctum){sentSpeech=text;sentUntil=performance.now()+7000;}const rect=input.getBoundingClientRect(),sent=document.createElement('div');sent.className='aether-message';sent.textContent=text;sent.style.left=rect.left+'px';sent.style.top=rect.top+'px';sent.style.width=rect.width+'px';document.body.append(sent);sent.addEventListener('animationend',()=>sent.remove(),{once:true});setTimeout(()=>sent.remove(),5000);input.value='';resizeMessage();input.focus();const recipients=characters.map((c,i)=>({c,i})).filter(({c})=>present(c)&&Math.hypot(c.state.x-currentPlayer.x,c.state.z-currentPlayer.z)<9&&Math.abs(c.state.height-currentPlayer.height)<2);if(!recipients.length)return;const serial=++dialogueSerial,contextRevision=conversationContext.revision;for(const {c,i} of recipients){c.remaining=Math.max(c.remaining,22);if(i===3)c.guruEngaged=true;}if(inSanctum){const intake=await reading.respond(text);if(serial!==dialogueSerial)return;if(intake.handled){if(intake.text)speak(characters[3],intake.text);return;}}(inSanctum?guruDialogue:dialogue).ask(text,recipients.map(({i})=>shortNames[i]),currentCount,{...conversationContext.get(),...(inSanctum?{birthChart:reading.chart}:{})}).then(replies=>deliver(replies)).catch(()=>deliver(null));function deliver(replies){if(serial!==dialogueSerial||!available||contextRevision!==conversationContext.revision)return;for(const {c,i} of recipients){if(c.dismissed||Math.hypot(c.state.x-currentPlayer.x,c.state.z-currentPlayer.z)>11||Math.abs(c.state.height-currentPlayer.height)>3)continue;speak(c,replies?replies[shortNames[i]]:reply(text,i));}}};
- return {startChat,publicSpeech,setVisitorSpeech,closeEmptyChat(){if(editing&&!input.value)closeChat();},get bodies(){return characters.filter(present).map(c=>({owner:c,x:c.state.x,z:c.state.z,y:c.state.height+1.6,radius:.43}))},get chatting(){return editing},update(dt,t,player,count,active,reduced,playerOrbPosition=null,sanctum=false,speechReady=true){if(inSanctum!==sanctum){sentUntil=0;reading.close();dialogueSerial++;editing=false;chatPartner=null;input.blur();}inSanctum=sanctum;camera.updateMatrixWorld(true);bubbleAnchors.clear();bubble.inert=!speechReady;for(const c of characters)c.label.inert=!speechReady;group.visible=active;currentPlayer=player;currentCount=count;available=active&&speechReady&&document.body.classList.contains('exploring');
+ return {startChat,publicSpeech,setVisitorSpeech,closeEmptyChat(){if(editing&&!input.value)closeChat();},get bodies(){return characters.filter(present).map(c=>({owner:c,x:c.state.x,z:c.state.z,y:c.state.height+1.6,radius:.43}))},get chatting(){return editing},update(dt,t,player,count,active,reduced,playerOrbPosition=null,sanctum=false,speechReady=true,room=null){if(inSanctum!==sanctum||room!==currentRoom){sentUntil=0;reading.close();dialogueSerial++;editing=false;chatPartner=null;input.blur();}inSanctum=sanctum;currentRoom=room;const view=room?.camera||camera;view.updateMatrixWorld(true);bubbleAnchors.clear();bubble.inert=!speechReady;for(const c of characters)c.label.inert=!speechReady;group.visible=active;currentPlayer=player;currentCount=count;available=active&&speechReady&&document.body.classList.contains('exploring');
  if(editing&&chatPartner&&(Math.hypot(chatPartner.state.x-player.x,chatPartner.state.z-player.z)>11||Math.abs(chatPartner.state.height-player.height)>3)){editing=false;chatFade=.5;bubble.classList.add('chat-departing');input.blur();}chatFade=Math.max(0,chatFade-dt);
- if(!available){if(editing)chatFade=.5;editing=false;bubble.hidden=chatFade<=0;input.blur();}else if(editing||userTTL>0||chatFade>0){bubble.hidden=false;userTTL=Math.max(0,userTTL-dt);const point=playerOrbPosition||new T.Vector3(player.x,player.height+1.45+(reduced?0:Math.sin(t*1.7)*.06),player.z);positionBubble(bubble,point,.65);}else bubble.hidden=true;
+ if(!available){if(editing)chatFade=.5;editing=false;bubble.hidden=chatFade<=0;input.blur();}else if(editing||userTTL>0||chatFade>0){bubble.hidden=false;userTTL=Math.max(0,userTTL-dt);const point=playerOrbPosition||new T.Vector3(player.x,player.height+1.45+(reduced?0:Math.sin(t*1.7)*.06),player.z);positionBubble(bubble,point,.65,view);}else bubble.hidden=true;
   characters.forEach((c,i)=>{c.mesh.visible=present(c);if(!active||!c.mesh.visible){if(!c.label.hidden)c.label.hidden=true;return;}const distance=Math.hypot(c.state.x-player.x,c.state.z-player.z);const nearby=distance<9&&Math.abs(c.state.height-player.height)<2;
    let formingMessage=false;
    if(nearby && speechReady && !c.dismissed && c.messagePhase!=='idle'){
@@ -192,11 +194,12 @@ export function createInhabitants(scene,navigation,camera){
   });
   for(const [peer,{label}] of visitorBubbles){
    const position=peer.mesh.position;
-   screenPosition.copy(position).project(camera);
+   screenPosition.copy(position).project(view);
    const visible=active&&!sanctum&&speechReady&&peer.alive&&peer.mesh.visible&&Math.abs(screenPosition.x)<1&&Math.abs(screenPosition.y)<1&&Math.abs(screenPosition.z)<1;
    if(label.hidden===visible)label.hidden=!visible;
-   if(visible)positionBubble(label,position,.65);
+   if(visible)positionBubble(label,position,.65,view);
   }
   arrangeBubbles();
  }};
 }
+

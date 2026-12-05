@@ -1,0 +1,16 @@
+#temple-pages .football-study-chapter .fc-study-emblem img {
+  object-fit: contain;
+  padding: 0;
+  box-sizing: border-box;
+  background: #1d2929;
+}
+#temple-pages .football-study-chapter .fc-study-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+
+#temple-pages .football-study-chapter .fc-study-website-thumb img {
+  object-fit: contain;
+  object-position: top center;
+  background: #f4f5f1;
+}

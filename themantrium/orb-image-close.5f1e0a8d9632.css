@@ -1,0 +1,3 @@
+.crystal-viewer[data-mode="image"]:not([data-orb-device]) .crystal-controls:has(> .orb-hint[hidden]):has(> .orb-playback[hidden]):has(> .orb-fallback[hidden]) {
+  padding-inline: 5px;
+}

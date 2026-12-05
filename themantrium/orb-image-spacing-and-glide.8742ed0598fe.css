@@ -1,0 +1,8 @@
+.crystal-viewer[data-mode="image"]:not([data-orb-device]) .crystal-controls:has(> .orb-hint[hidden]):has(> .orb-playback[hidden]):has(> .orb-fallback[hidden]) {
+  padding-inline: 5px;
+}
+
+.crystal-viewer[data-mode="video"] .crystal-scroll:has(> video[src*="/life-cube-glide."]),
+.crystal-viewer[data-mode="video"] .crystal-scroll > video[src*="/life-cube-glide."] {
+  background-color: #f2f5f2;
+}

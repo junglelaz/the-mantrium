@@ -1,22 +1,12 @@
 import * as T from 'three';
+import {templeApproaches} from './navigation.js?v=spacing237';
 // Light stepping tiles mark the existing open-air approaches; the emblem is untouched.
 export function createGlassApproaches(scene,temples,polygons){
  const group=new T.Group();group.name='Floating glass temple approaches';scene.add(group);
  const glass=new T.MeshPhysicalMaterial({color:'#b8ddd8',roughness:.13,metalness:.02,transmission:.65,thickness:.16,ior:1.45,clearcoat:1,clearcoatRoughness:.12,transparent:true,opacity:.035,depthWrite:false});
  const rim=new T.LineBasicMaterial({color:'#d4f4eb',transparent:true,opacity:.035,depthWrite:false});
  const geometry=new T.BoxGeometry(1.7,.12,1.7),edges=new T.EdgesGeometry(geometry),tiles=[];
- for(const temple of temples.filter(t=>Math.abs(t.x)<1)){
-  const direction=Math.sign(temple.z);
-  for(const side of [-1,1]){
-   const nx=side/Math.SQRT2,nz=-direction/Math.SQRT2;
-   let pathDistance=Infinity;
-   for(const polygon of polygons.slice(2))for(let j=0;j<polygon.length;j++){
-    const a=polygon[j],b=polygon[(j+1)%polygon.length],ex=b[0]-a[0],ez=b[1]-a[1],ax=a[0]-temple.x,az=a[1]-temple.z,det=nx*ez-nz*ex;
-    if(Math.abs(det)<1e-8)continue;
-    const distance=(ax*ez-az*ex)/det,u=(ax*nz-az*nx)/det;
-    if(distance>3&&u>=0&&u<=1)pathDistance=Math.min(pathDistance,distance);
-   }
-   if(!Number.isFinite(pathDistance))continue;
+ for(const {temple,nx,nz,pathDistance} of templeApproaches(temples,polygons)){
    const templeEdge=54*.14/Math.SQRT2/2,gap=pathDistance-templeEdge,width=Math.min(1.7,gap*.35),spacing=(gap-2*width)/3;
    for(let i=0;i<2;i++){
     const distance=templeEdge+spacing+width/2+i*(width+spacing),tile=new T.Group();
@@ -24,7 +14,6 @@ export function createGlassApproaches(scene,temples,polygons){
     const surface=new T.Mesh(geometry,glass.clone());surface.receiveShadow=true;tile.add(surface,new T.LineSegments(edges,rim.clone()));group.add(tile);
     tiles.push({tile,phase:tiles.length*1.73,glow:0});
    }
-  }
  }
  let lastTime=0;
  return {group,update(time,reduced,cameraHeight=105,orb=null){
@@ -39,3 +28,4 @@ export function createGlassApproaches(scene,temples,polygons){
   }
  }};
 }
+
