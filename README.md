@@ -12,8 +12,7 @@ An exploration of spatial storytelling and an immersive portfolio experience, co
 
 The domain-root [entry page](index.html) loads the [arrival sequence](themantrium/arrival.6ec657cce4.js) and the assets under `/themantrium/`. Server-side handlers live in [api](themantrium/api/), and the [Interior Studio](interior-studio/) uses server-side configuration and content outside the public document root.
 
-## Run locally
 
-From the repository root, run `php -S 127.0.0.1:8000` and open `http://127.0.0.1:8000/`. For a visual-only preview, use `python3 -m http.server 8000` at the same address. The scene uses WebGL and browser ES modules.
+## Credits
 
-NPC dialogue requires PHP cURL and a server-side `OPENAI_API_KEY`. Contact delivery uses the server's mail configuration. Production credentials and visitor state are excluded. See the [asset credits](themantrium/public/ASSET-CREDITS.md), [star credits](themantrium/STAR-CREDITS.txt) and license notices in the vendor and astronomy files.
+See the [asset credits](themantrium/public/ASSET-CREDITS.md), [star credits](themantrium/STAR-CREDITS.txt) and license notices in the vendor and astronomy files.
