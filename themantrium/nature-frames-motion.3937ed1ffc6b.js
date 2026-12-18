@@ -1,12 +1,50 @@
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {loadOpeningTexture} from './opening-textures.60ddaf4d8e.js';
-import {loadCompressedModel} from './compressed-model.js?v=spacing237';
+
 import {createStoneWear} from './stone-wear.js?v=spacing237';
 import {createWallWater,wallWaterSites} from './wall-water.js?v=spacing237';
 import {createTreeCollisions} from './tree-collisions.js?v=spacing237';
 import * as T from 'three';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {inPolygon,crossings,coordinates,ribbonHeight} from './navigation.js?v=spacing237';
+
+// Lossless prefilter for this tree GLB. Reconstruct its original 32-bit words
+// in place, one bounded chunk at a time. Yield on slower devices.
+async function restoreTree(buffer){
+ if(buffer.byteLength!==14826008 || new DataView(buffer).getUint32(0,true)!==0x46546c67)throw new Error('Invalid tree payload');
+ const scratch=new Uint8Array(524288),block=scratch.length/4;
+ let deadline=performance.now()+5;
+ for(const [offset,count,stride] of [[4340,15000,1],[64340,8961,3],[681872,859464,1],[4119728,752031,3],[9349660,583488,1],[11683612,413373,3]]){
+  const data=new Uint8Array(buffer,offset,count*4),words=new Uint32Array(buffer,offset,count);
+  for(let start=0;start<count;start+=block){
+   const n=Math.min(block,count-start);
+   scratch.set(data.subarray(start*4,(start+n)*4));
+   for(let i=0;i<n;i++){
+    const value=scratch[i]|(scratch[i+n]<<8)|(scratch[i+2*n]<<16)|(scratch[i+3*n]<<24);
+    const j=start+i,prior=j>=stride?words[j-stride]:0;
+    words[j]=prior+((value>>>1)^-(value&1));
+   }
+   if(performance.now()>=deadline){
+    if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+    else await new Promise(resolve=>setTimeout(resolve,0));
+    deadline=performance.now()+5;
+   }
+  }
+ }
+ return buffer;
+}
+function loadCompressedModel(loader,packed,original,onLoad,onError){
+ if(typeof DecompressionStream==='undefined'||new Uint8Array(new Uint32Array([1]).buffer)[0]!==1){
+  loader.load(original,onLoad,undefined,onError);return;
+ }
+ const manager=loader.manager;manager.itemStart(packed);
+ fetch(packed).then(response=>{
+  if(!response.ok)throw new Error('Tree unavailable');
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ }).then(restoreTree).then(buffer=>loader.parseAsync(buffer,''))
+   .catch(()=>loader.loadAsync(original))
+   .then(onLoad).catch(onError).finally(()=>manager.itemEnd(packed));
+}
 // All decoration grows outwards from stationary, exposed wall faces.
 export function createNature(scene,polygons,temples=[],navigation=null,invalidateShadow=()=>{}){
  const treeCollisions=createTreeCollisions();scene.userData.treeCollisions=treeCollisions;if(navigation)navigation.treeCollisions=treeCollisions;
@@ -57,9 +95,16 @@ export function createNature(scene,polygons,temples=[],navigation=null,invalidat
  const leafGeos=Array.from({length:7},(_,i)=>makeSprig(i));
  const leafLevels=leafGeos.map(geometry=>[leafIndices(geometry,[0,2,5]),leafIndices(geometry,[0,1,3,4,5]),geometry.index]);
  const foliagePatches=[];
- const patchCenter=new T.Vector3();
+ const patchCenter=new T.Vector3(),lastLeafView=new T.Matrix4();
+ let lastLeafHeight=-1,lastLeafFov=-1,lastLeafY=NaN;
  function updateLeafDetail(camera,viewportHeight){
   camera.updateMatrixWorld();
+  // The authored patch bounds are static. Each LOD choice remains stable
+  // inside its hysteresis band until one of the projection inputs changes.
+  if(lastLeafHeight===viewportHeight && lastLeafFov===camera.fov &&
+     lastLeafY===camera.position.y && lastLeafView.equals(camera.matrixWorldInverse))return;
+  lastLeafView.copy(camera.matrixWorldInverse);
+  lastLeafHeight=viewportHeight;lastLeafFov=camera.fov;lastLeafY=camera.position.y;
   const focalPixels=viewportHeight/(2*Math.tan(camera.fov*Math.PI/360));
   let changed=false;
   for(const patch of foliagePatches){
@@ -367,11 +412,11 @@ export function createNature(scene,polygons,temples=[],navigation=null,invalidat
   group.add(bark);
   for(const geometry of roots)geometry.dispose();
  }
- const treesReady=new Promise((resolve,reject)=>loadCompressedModel(new GLTFLoader(),'public/nature/tree/tree-packed.bin','public/nature/tree/tree.glb?v=foliage111',gltf=>{
+ const treesReady=new Promise((resolve,reject)=>loadCompressedModel(new GLTFLoader(),'public/nature/tree/tree-delta-e29043de-v1.bin','public/nature/tree/tree.glb?v=foliage111',gltf=>{
   gltf.scene.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(gltf.scene),height=bounds.max.y-bounds.min.y;
   treeCollisions.flightBounds=[];
   treePoints.forEach((p,i)=>{const scale=(3.8+(p.variant%3)*.55)/height;dummy.position.set(p.x+p.nx*.7,p.y-bounds.min.y*scale,p.z+p.nz*.7);dummy.rotation.set(p.nz*.13,p.angle+p.variant*.7,-p.nx*.13);dummy.scale.setScalar(scale);dummy.updateMatrix();treeCollisions.flightBounds.push(bounds.clone().applyMatrix4(dummy.matrix).expandByScalar(.5));});
-  gltf.scene.traverse(source=>{if(!source.isMesh)return;const geo=source.geometry.clone().applyMatrix4(source.matrixWorld),mat=source.material.clone(),isLeaf=/leaves/i.test(source.name+' '+mat.name);mat.transparent=false;mat.depthWrite=true;if(isLeaf){mat.alphaTest=.1;mat.side=T.DoubleSide;mat.roughness=.8;mat.color.set('#b8d39a');animateLeaves(mat,.045);}const matrices=[];
+  gltf.scene.traverse(source=>{if(!source.isMesh)return;const geo=source.geometry.applyMatrix4(source.matrixWorld),mat=source.material.clone(),isLeaf=/leaves/i.test(source.name+' '+mat.name);mat.transparent=false;mat.depthWrite=true;if(isLeaf){mat.alphaTest=.1;mat.side=T.DoubleSide;mat.roughness=.8;mat.color.set('#b8d39a');animateLeaves(mat,.045);}const matrices=[];
    for(const p of treePoints){
     const scale=(3.8+(p.variant%3)*.55)/height;
     dummy.position.set(p.x+p.nx*.7,p.y-bounds.min.y*scale,p.z+p.nz*.7);

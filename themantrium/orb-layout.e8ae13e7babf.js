@@ -1,5 +1,5 @@
-import {FLOAT_HEIGHT, stepHeight} from './navigation.js?v=spacing237';
-import {stairInfluence} from './stair-presentation.947451cd19.js';
+import {FLOAT_HEIGHT} from './navigation.js?v=spacing237';
+import {hallHoverFloor,sanctumHoverFloor} from './stair-presentation.947451cd19.js';
 
 const gap=.055;
 const directions=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
@@ -36,14 +36,16 @@ export function createOrbLayout(navigation,temples,secret) {
 
  function place(actor,zone,room,x,h,z,r,bodies,npc=false) {
   const mesh=actor.mesh,previous=actor.lastPlacement;
-  const hover=npc?mesh.position.y-actor.state.height:r+.035;
+  const hover=npc?(actor.hoverOffset??1.6):r+.035;
   function fit(px,pz,relocated){
    // Guru occupies the fixed raised dais at the centre of the Sanctum.
    const ground=npc&&zone==='secret'&&!relocated?h:floor(zone,room,px,pz,h,relocated);
    if(ground===null)return false;
-   let y=ground+hover;
-   if(!npc&&zone==='hall'&&ground> -3.65&&ground<.35)
-    y+=(stepHeight(ground)-ground)*stairInfluence(px,pz,ground,temples);
+   // Keep shadows and the visible mesh together. Physical support below
+   // still uses ground, including when making room for another visitor.
+   const visual=zone==='hall'?hallHoverFloor(px,pz,ground,temples,npc?0:.8)
+    :zone==='secret'&&!npc?sanctumHoverFloor(px,pz):ground;
+   const y=visual+hover;
    if(obstructs(px,y,pz,r,bodies))return false;
    mesh.position.set(px,y,pz);
    if(npc){actor.state.x=px;actor.state.z=pz;actor.state.height=ground;}

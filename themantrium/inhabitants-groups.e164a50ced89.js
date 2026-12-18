@@ -1,3 +1,4 @@
+import {hallHoverFloor} from './stair-presentation.947451cd19.js';
 import {createGuidePractice} from './guide-practice-phoenix-v2.js';
 import {speechPages} from './speech-pages-phoenix-v2.js';
 import {variedDialogue,recentDialogue,rememberDialogue} from './dialogue-variety.js?v=spacing237';
@@ -8,7 +9,7 @@ import {createNpcDialogue} from './npc-dialogue-phoenix-v2.js';
 import {addBubbleClose} from './speech-controls.js?v=spacing237';
 import * as T from 'three';
 // Curated local characters, explicitly labelled NPCs; never represented as real visitors.
-export function createInhabitants(scene,navigation,camera){
+export function createInhabitants(scene,navigation,camera,temples){
  const group=new T.Group();group.name='Wandering guides';scene.add(group);
  const dialogue=createNpcDialogue(),offline=createOfflineDialogue();let dialogueSerial=0,oracleEncounter=false,guidanceTurns=0,sanctumHints=0;
  let chatDiscovered=false;try{chatDiscovered=localStorage.getItem('mantrium-chat-discovered')==='1';}catch{}
@@ -222,7 +223,11 @@ export function createInhabitants(scene,navigation,camera){
     formingMessage=point.z<1 && Math.abs(point.x)<.98 && Math.abs(point.y)<.98;
    }
    if(i!==3&&distance>3.5&&!reduced&&!formingMessage){const before={...c.state};navigation.move(c.state,Math.cos(c.heading)*dt*.65,Math.sin(c.heading)*dt*.65,c);if(Math.hypot(c.state.x-before.x,c.state.z-before.z)<dt*.1)c.heading+=1.4;else c.heading+=Math.sin(t*.2+i)*dt*.08;}
-   const body=navigation.orbs.find(o=>o.owner===c);if(body){body.x=c.state.x;body.z=c.state.z;body.y=c.state.height+1.6;}c.mesh.position.set(c.state.x,c.state.height+1.6+(reduced?0:Math.sin(t*.8+i)*.12),c.state.z);const proximityGlow=.62+.36*(1-T.MathUtils.smoothstep(distance,3.5,6.5));c.mesh.material.emissiveIntensity=T.MathUtils.damp(c.mesh.material.emissiveIntensity,proximityGlow,3,dt);
+   const body=navigation.orbs.find(o=>o.owner===c);if(body){body.x=c.state.x;body.z=c.state.z;body.y=c.state.height+1.6;}
+   c.hoverOffset=1.6+(reduced?0:Math.sin(t*.8+i)*.12);
+   const guideFloor=inSanctum?c.state.height:hallHoverFloor(c.state.x,c.state.z,c.state.height,temples,0);
+   c.mesh.position.set(c.state.x,guideFloor+c.hoverOffset,c.state.z);
+   const proximityGlow=.62+.36*(1-T.MathUtils.smoothstep(distance,3.5,6.5));c.mesh.material.emissiveIntensity=T.MathUtils.damp(c.mesh.material.emissiveIntensity,proximityGlow,3,dt);
    if(distance>=9||Math.abs(c.state.height-player.height)>=2)c.dismissed=false;
    if(!c.dismissed&&distance<9&&Math.abs(c.state.height-player.height)<2){const p=c.mesh.position.clone().project(camera);if(p.z<1&&Math.abs(p.x)<.98&&Math.abs(p.y)<.98){if(c.label.hidden)c.label.hidden=false;if(speechReady)updateMessage(c,reduced);if(!chatDiscovered){const ready=c.next.hidden&&c.messagePhase==='idle'&&!!c.message.textContent;const hint=(innerWidth<=650||matchMedia('(pointer:coarse)').matches)?'Tap here to communicate':'Press / to communicate';if(c.chatHint.textContent!==hint)c.chatHint.textContent=hint;c.chatHint.classList.toggle('is-visible',ready);c.chatHint.tabIndex=ready?0:-1;}if(speechReady&&c.messagePhase==='idle')c.remaining-=dt;if(speechReady&&c.remaining<=0){if(c.pageIndex+1<c.pages.length)advancePage(c);else if(!(i===3&&editing))nextThought(c,i,count);}positionBubble(c.label,c.mesh.position,.43);return;}}
    if(!c.label.hidden)c.label.hidden=true;

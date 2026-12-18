@@ -65,6 +65,7 @@ export function createClouds(scene,{interior=false}={}){
   const mesh=new T.Mesh(new T.PlaneGeometry(48+(i%3)*10,38+(i%2)*12),material);mesh.rotation.x=-Math.PI/2;mesh.rotation.z=i*.71;const angle=i*2.39996,r=23+(i%3)*10;mesh.position.set(Math.cos(angle)*r,-6-(i%3)*5,Math.sin(angle)*r);group.add(mesh);layers.push({mesh,x:mesh.position.x,z:mesh.position.z,phase:i*1.8,edge:false});
  }
  if(interior){for(const layer of layers.splice(0,20)){group.remove(layer.mesh);layer.mesh.geometry.dispose();layer.mesh.material.dispose();}}
+ if(lightweightMist)for(const layer of layers)layer.mesh.material.uniforms.cloudNoise.value=getCloudNoise();
  const zeroPointer=new T.Vector2(),orbSample=new T.Vector2(),breezeTarget=new T.Vector2();
  let orbEnergy=0;const previousOrb=new T.Vector2();let previousTime=0,energy=0,enabled=0;const previousPointer=new T.Vector2(),breeze=new T.Vector2();
  return {group,update(t,reduced,pointer=zeroPointer,opening=false,orbPosition=null,cameraHeight=null){const dt=Math.min(.05,Math.max(.001,t-previousTime));previousTime=t;const orbPoint=orbPosition?orbSample.set(orbPosition.x,orbPosition.z):previousOrb;const orbSpeed=Math.min(1,orbPoint.distanceTo(previousOrb)/dt*.2);orbEnergy=T.MathUtils.damp(orbEnergy,orbPosition?orbSpeed:0,2,dt);previousOrb.copy(orbPoint);

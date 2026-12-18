@@ -197,7 +197,6 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
   const focusY=innerHeight*.56;
   let current=stages[0];active=0;
   for(const stage of stages){if(stage.getBoundingClientRect().top<focusY){current=stage;active=Number(stage.dataset.section)||0;}}
-  chapters.forEach((section,i)=>section.classList.toggle('illuminated',section===current));
   const mobile=innerWidth<=650,left=innerWidth*(mobile?.17:.32),right=innerWidth*(mobile?.83:.68);
   let x=current.dataset.orbSide==='left'?left:right,y=focusY;
   let previewStage=current, websiteTravel=false;
@@ -219,6 +218,7 @@ export function createTemplePages({leave,select,onOpen=()=>{},onRoom=()=>{}}){
   }
   previewAt(previewStage,focusY);
   orbAnchor={x:x/innerWidth*2-1,y:1-y/innerHeight*2};
+  chapters.forEach((section,i)=>section.classList.toggle('illuminated',section===current));
   progressBar.style.transform=`scaleY(${progress})`;
  }
 

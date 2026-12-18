@@ -7,9 +7,11 @@ function sizeLoadingTrack(){
  const style=getComputedStyle(status);
  measure.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;';
  measure.style.font=style.font;measure.style.letterSpacing=style.letterSpacing;
- screen.append(measure);
- let width=0;for(const message of loadingMessages){measure.textContent=message;width=Math.max(width,measure.getBoundingClientRect().width);}
- measure.remove();screen.style.setProperty('--loading-track-width',`${Math.ceil(width)}px`);
+ const labels=loadingMessages.map(message=>{const label=measure.cloneNode();label.textContent=message;return label;});
+ screen.append(...labels);
+ const width=Math.max(...labels.map(label=>label.getBoundingClientRect().width));
+ for(const label of labels)label.remove();
+ screen.style.setProperty('--loading-track-width',`${Math.ceil(width)}px`);
 }
 sizeLoadingTrack();document.fonts.ready.then(sizeLoadingTrack);
 let messageIndex=0,messageAnimation=null,messagesActive=true;

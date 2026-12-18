@@ -1,5 +1,7 @@
+import {limitGlassPass} from './glass-footprint.js';
+import {shareTempleStone} from './interior-surfaces.js?v=spacing237';
 import {loadOpeningTexture,uploadOpeningTextures} from './opening-textures.60ddaf4d8e.js';
-import {stairInfluence,stairHoverFloor} from './stair-presentation.947451cd19.js';
+import {hallHoverFloor,sanctumHoverFloor} from './stair-presentation.947451cd19.js';
 import {createMenuOrbTravel} from './menu-orb-travel.474a23ec0b.js';
 import {bindOpeningControls} from './opening-controls.f5a22d701c.js';
 import {createLocationTracker,storyPaths} from './experience-location.7727e8b970.js';
@@ -39,7 +41,7 @@ function showPage(name){
  $('#panel-content').innerHTML=pages[name]||pages.work;panel.showModal();$('#panel-content').querySelectorAll('[data-destination]').forEach(b=>b.onclick=async()=>{panel.close();await enter();teleport(Number(b.dataset.destination))});$('#panel-travel')?.addEventListener('click',async()=>{panel.close();await enter();teleport(true)});$('#panel-home')?.addEventListener('click',()=>{panel.close();teleport(false)})}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$('#close').onclick=()=>panel.close();$('#map').onclick=()=>showPage('map');
 let noticeTimer;function notify(text){$('#notice').textContent=text;$('#notice').style.opacity=1;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('#notice').style.opacity=0,5000)}
-const scene=new T.Scene();scene.userData.useNativeMistDepth=true;scene.background=new T.Color('#284449');scene.fog=new T.FogExp2('#284449',.007);const clouds=createClouds(scene);const cosmos=createCosmos(scene);const celestial=createCelestialAtmosphere(scene,TEMPLE_SITES);
+const scene=new T.Scene();scene.matrixAutoUpdate=false;scene.userData.useNativeMistDepth=true;scene.background=new T.Color('#284449');scene.fog=new T.FogExp2('#284449',.007);const clouds=createClouds(scene);const cosmos=createCosmos(scene);const celestial=createCelestialAtmosphere(scene,TEMPLE_SITES);
 const mobileRender=matchMedia('(pointer:coarse)').matches||innerWidth<=650;
 let renderer;try{renderer=new T.WebGLRenderer({canvas:$('#world'),antialias:!mobileRender,alpha:false});}catch(e){$('#enter').disabled=true;$('#enter').textContent='3D unavailable';showPage('work');throw e}
 const initialPixelRatio=Math.min(devicePixelRatio,mobileRender?1.5:1.4);
@@ -104,7 +106,52 @@ function textureStone(material,depth=.065){material.map=stoneGrain;material.bump
 textureStone(stone);textureStone(dark,.09);gold.map=metalGrain;gold.roughnessMap=metalGrain;gold.bumpMap=metalGrain;gold.bumpScale=.012;gold.roughness=.38;
 stone.map=loadOpeningTexture('public/nature/marble-color.webp');stone.map.colorSpace=T.SRGBColorSpace;stone.normalMap=loadOpeningTexture('public/nature/marble-normal.webp');stone.normalScale=new T.Vector2(.25,.25);stone.roughnessMap=loadOpeningTexture('public/nature/marble-rough.webp');stone.roughness=.8;for(const map of [stone.map,stone.normalMap,stone.roughnessMap]){map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;}
 fadeIntoDepth(stone);fadeIntoDepth(dark);
-function surfaceUV(geo){const p=geo.getAttribute('position'),n=geo.getAttribute('normal');if(!p||!n)return;const uv=[];for(let i=0;i<p.count;i++){const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));if(ay>=ax&&ay>=az)uv.push(p.getX(i)*.32,p.getZ(i)*.32);else if(ax>=az)uv.push(p.getZ(i)*.32,p.getY(i)*.32);else uv.push(p.getX(i)*.32,p.getY(i)*.32)}geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))}
+function surfaceUV(geo){
+ const p=geo.getAttribute('position'),n=geo.getAttribute('normal');if(!p||!n)return;
+ const uv=new Float32Array(p.count*2);
+ for(let i=0;i<p.count;i++){
+  const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));
+  const top=ay>=ax&&ay>=az;
+  uv[2*i]=(!top&&ax>=az?p.getZ(i):p.getX(i))*.32;
+  uv[2*i+1]=(top?p.getZ(i):p.getY(i))*.32;
+ }
+ geo.setAttribute('uv',new T.BufferAttribute(uv,2));
+}
+// Reuse only bit-identical stone vertices. Preserve winding, hard edges,
+// triangle order, UV seams and collision IDs. Moving bridges stay unindexed
+// because their per-face normals are recalculated during the descent.
+function indexStaticStone(geo){
+ const {position,normal,uv}=geo.attributes,count=position.count;
+ if(geo.index||!normal||!uv||count<256||Object.keys(geo.attributes).length!==3)return;
+ if([position,normal,uv].some(a=>a.isInterleavedBufferAttribute||!(a.array instanceof Float32Array)||a.array.byteOffset))return;
+ const pos=new Uint32Array(position.array.buffer),nor=new Uint32Array(normal.array.buffer),tex=new Uint32Array(uv.array.buffer);
+ const table=new Uint32Array(2**Math.ceil(Math.log2(count*1.5))),mask=table.length-1;
+ const indices=count<65535?new Uint16Array(count):new Uint32Array(count);
+ let used=0;
+ for(let i=0;i<count;i++){
+  const a=i*3,b=i*2;
+  let h=Math.imul(pos[a],73856093)^Math.imul(pos[a+1],19349663)^Math.imul(pos[a+2],83492791)^nor[a]^nor[a+1]^nor[a+2];
+  let slot=(h^(h>>>16))&mask;
+  while(table[slot]){
+   const index=table[slot]-1,p=index*3,q=index*2;
+   if(pos[p]===pos[a]&&pos[p+1]===pos[a+1]&&pos[p+2]===pos[a+2]&&
+      nor[p]===nor[a]&&nor[p+1]===nor[a+1]&&nor[p+2]===nor[a+2]&&
+      tex[q]===tex[b]&&tex[q+1]===tex[b+1])break;
+   slot=(slot+1)&mask;
+  }
+  if(!table[slot]){
+   const p=used*3,q=used*2;
+   pos[p]=pos[a];pos[p+1]=pos[a+1];pos[p+2]=pos[a+2];
+   nor[p]=nor[a];nor[p+1]=nor[a+1];nor[p+2]=nor[a+2];
+   tex[q]=tex[b];tex[q+1]=tex[b+1];table[slot]=++used;
+  }
+  indices[i]=table[slot]-1;
+ }
+ for(const attr of [position,normal,uv]){
+  attr.array=attr.array.slice(0,used*attr.itemSize);attr.count=used;
+ }
+ geo.setIndex(new T.BufferAttribute(indices,1));
+}
 function mesh(geo,mat,x,y,z,parent=scene){if(mat.map||mat.bumpMap)surfaceUV(geo);let m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function box(w,h,d,x,y,z,mat=stone,p=scene){return mesh(new T.BoxGeometry(w,h,d),mat,x,y,z,p)}
 function cylinder(r1,r2,h,x,y,z,mat=stone,p=scene){return mesh(new T.CylinderGeometry(r1,r2,h,48),mat,x,y,z,p)}
@@ -153,13 +200,13 @@ function deck(points,height,material,landingCreases=[],supportDepth=2000,drawTop
    for(const poly of pieces)for(let i=1;i<poly.length-1;i++)triangle(poly[0],poly[i],poly[i+1],1);
    return;
   }
-  const length=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
-  if(depth<7&&Math.max(length(a,b),length(b,c),length(c,a))>.6){const ab=[(a[0]+b[0])/2,(a[1]+b[1])/2],bc=[(b[0]+c[0])/2,(b[1]+c[1])/2],ca=[(c[0]+a[0])/2,(c[1]+a[1])/2];triangle(a,ab,ca,depth+1);triangle(ab,b,bc,depth+1);triangle(ca,bc,c,depth+1);triangle(ab,bc,ca,depth+1);return}
+  if(depth<7&&(Math.hypot(a[0]-b[0],a[1]-b[1])>.6||Math.hypot(b[0]-c[0],b[1]-c[1])>.6||Math.hypot(c[0]-a[0],c[1]-a[1])>.6)){const ab=[(a[0]+b[0])/2,(a[1]+b[1])/2],bc=[(b[0]+c[0])/2,(b[1]+c[1])/2],ca=[(c[0]+a[0])/2,(c[1]+a[1])/2];triangle(a,ab,ca,depth+1);triangle(ab,b,bc,depth+1);triangle(ca,bc,c,depth+1);triangle(ab,bc,ca,depth+1);return}
   // Slice each height-field triangle into horizontal treads; never draw a sloped top.
-  const verts=[a,c,b].map(p=>({x:p[0],z:p[1],h:height(...p)}));
+  const ha=height(a[0],a[1]),hb=height(b[0],b[1]),hc=height(c[0],c[1]);
+  const min=Math.min(ha,hb,hc),max=Math.max(ha,hb,hc);
+  if(max-min<1e-6){positions.push(a[0],stairLevel(ha),a[1],c[0],stairLevel(hc),c[1],b[0],stairLevel(hb),b[1]);return;}
+  const verts=[{x:a[0],z:a[1],h:ha},{x:c[0],z:c[1],h:hc},{x:b[0],z:b[1],h:hb}];
   const clip=(poly,bound,above)=>{const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],pin=above?p.h>=bound:p.h<=bound,qin=above?q.h>=bound:q.h<=bound;if(pin)out.push(p);if(pin!==qin){const t=(bound-p.h)/(q.h-p.h);out.push({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t,h:bound})}}return out};
-  const min=Math.min(...verts.map(p=>p.h)),max=Math.max(...verts.map(p=>p.h));
-  if(max-min<1e-6){for(const p of verts)positions.push(p.x,stairLevel(p.h),p.z);return}
   for(let step=0;step<=STAIR_COUNT;step++){
    const top=STEP_BASE+step*STAIR_RISE,bottom=top-STAIR_RISE;
    if(top<min-1e-7||bottom>=max)continue;
@@ -252,6 +299,10 @@ for(const c of crossings){
 }
 
 const secretStructure=scene.children.slice(structureStart).filter(o=>o.isMesh);
+for(const part of secretStructure){
+ if(!part.userData.secretBridge)indexStaticStone(part.geometry);
+ part.updateMatrix();part.matrixAutoUpdate=false;
+}
 // Logo-only variant: no central court, fountain, or water effects.
 const jets=[];
 // Square footprints match the four red annotations in SVG coordinates.
@@ -273,6 +324,7 @@ const templeStoneMaps={
 };
 templeStoneMaps.color.colorSpace=T.SRGBColorSpace;
 for(const map of Object.values(templeStoneMaps))map.wrapS=map.wrapT=T.RepeatWrapping;
+shareTempleStone(templeStoneMaps);
 const shadowStone=fadeIntoDepth(new T.MeshStandardMaterial({color:'#0b1719',roughness:1,metalness:0,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
 textureStone(shadowStone,.045);
 const backgroundRoof=textureStone(new T.MeshStandardMaterial({color:'#0b191b',roughness:1}),.04);
@@ -315,7 +367,7 @@ for(const site of templeSites){
   // One inset tread only. The pillar-aligned plinth drops vertically into darkness.
   const half=plinthWidth/2,outline=[[-half,-half],[half,-half],[half,half],[-half,half]].map(([u,v])=>[site.x+(u+v)/Math.SQRT2,site.z+(-u+v)/Math.SQRT2]);
   const sign=Math.sign(site.x),dx=-sign/Math.SQRT2,dz=sign/Math.SQRT2,landing=half-STAIR_RUN;
-  body.side=T.DoubleSide;body.transparent=false;body.opacity=1;body.depthWrite=true;body.depthTest=true;deck(outline,(x,z)=>templeFloorHeight(site,x,z),body,[{x:site.x,z:site.z,dx,dz,half:landing+5}],2000,true,true);
+  body.side=T.DoubleSide;body.transparent=false;body.opacity=1;body.depthWrite=true;body.depthTest=true;const plinth=deck(outline,(x,z)=>templeFloorHeight(site,x,z),body,[{x:site.x,z:site.z,dx,dz,half:landing+5}],2000,true,true);indexStaticStone(plinth.geometry);
  }else{
   // The original emblem diamond supplies the continuous deep base; do not overlay another near-coplanar shell.
   // deck() rounds the polar foundation to STEP_TOP (.35), not its input height (.15).
@@ -333,19 +385,24 @@ for(const site of templeSites){
  box(4.7,.18,4.7,0,3.88,0,roofTrim,temple);
  box(3.8,.2,3.8,0,4.07,0,roof,temple);
  navigation.obstacles.push({kind:'box',x:site.x,z:site.z,hx:2.575,hz:2.575,angle:Math.PI/4,bottom:3.51+temple.position.y,top:4.2+temple.position.y});
- detailTemple(temple,site,body,accent);batchTempleStone(temple);const ray=new T.Mesh(new T.CylinderGeometry(.8,2.5,11,24,1,true),rayMat.clone());ray.material.uniforms.tint.value.set(site.color);ray.position.set(site.x,6,site.z);scene.add(ray);
+ detailTemple(temple,site,body,accent);batchTempleStone(temple);
+ for(const part of temple.children)if(part.isMesh)indexStaticStone(part.geometry);
+ const ray=new T.Mesh(new T.CylinderGeometry(.8,2.5,11,24,1,true),rayMat.clone());ray.material.uniforms.tint.value.set(site.color);ray.position.set(site.x,6,site.z);scene.add(ray);
  // Pigment-coloured light makes every sanctuary visible without brightening its roof.
  const templeLight=new T.PointLight(site.color,35,13,2);templeLight.position.set(0,1.8,0);temple.add(templeLight);templeLights.push(templeLight);
  const haloMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,uniforms:{colour:{value:new T.Color(site.color)}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec2 vUv;uniform vec3 colour;void main(){float r=length(vUv-.5)*2.;float a=(1.-smoothstep(.35,1.,r))*.4;gl_FragColor=vec4(colour,a);}'});
  const halo=new T.Mesh(new T.PlaneGeometry(11,11),haloMaterial);halo.rotation.x=-Math.PI/2;halo.position.y=.73;temple.add(halo);
- const portalMat=new T.MeshBasicMaterial({color:site.color,transparent:true,opacity:.15,side:T.DoubleSide});
+ const portalMat=new T.MeshBasicMaterial({color:site.color,transparent:true,opacity:.15,side:T.DoubleSide,forceSinglePass:true});
  for(let side=0;side<4;side++){const angle=side*Math.PI/2;const portal=mesh(new T.PlaneGeometry(3.2,2.5),portalMat,Math.sin(angle)*1.96,2.05,Math.cos(angle)*1.96,temple);portal.rotation.y=angle;portals.push(portal)}
+ // Only lights' intensities and portals' opacity change. Keep their local transforms.
+ temple.traverse(part=>{part.updateMatrix();part.matrixAutoUpdate=false;});
 }
 // The hall sun and shadow casters are stationary except for the secret
 // bridge, scene switches, foliage detail and asynchronously loaded trees.
 const invalidateHallShadow=()=>{sun.shadow.needsUpdate=true;};
 const nature=createNature(scene,polygons,templeSites,navigation,invalidateHallShadow);
 const glassApproaches=createGlassApproaches(scene,templeSites,polygons);
+limitGlassPass(scene,camera,glassApproaches.group,nature.group);
 const orbMat=new T.ShaderMaterial({transparent:true,uniforms:{bumpOffset:{value:new T.Vector2()},palette:{value:templeSites.map(s=>new T.Color(s.color))},colourCount:{value:0},glitch:{value:0},time:{value:0},pigment:{value:0},tint:{value:new T.Color('#d9a751')}},vertexShader:'uniform vec2 bumpOffset;uniform float glitch;uniform float time;varying vec3 p;varying vec3 n;void main(){p=position;n=normalize(normalMatrix*normal);vec3 distorted=position;distorted.xz+=bumpOffset;distorted.x+=sin(floor(position.y*18.)*7.+time*80.)*glitch*.3;gl_Position=projectionMatrix*modelViewMatrix*vec4(distorted,1.);}',fragmentShader:'uniform vec3 palette[4];uniform float colourCount;uniform float glitch;varying vec3 p;varying vec3 n;uniform float time;uniform float pigment;uniform vec3 tint;void main(){if(glitch>0.&&fract(sin(floor(gl_FragCoord.y/3.)*12.98+floor(time*30.))*43758.54)<glitch*.7)discard;float flow=sin(p.y*9.+sin(p.x*7.+time*.7)*2.+p.z*4.-time)*.5+.5;float rim=pow(1.-abs(n.z),2.);vec3 grey=vec3(.66,.79,.77);vec3 pigmentColor=palette[0];float wave=sin(p.y*5.+sin(p.x*6.+time*.35)+p.z*4.-time*.3)*.5+.5;for(int i=1;i<4;i++){float enabled=clamp(colourCount-float(i),0.,1.);float lane=sin(p.x*5.+p.y*7.+p.z*3.+float(i)*2.1+sin(time*.4+p.z*5.))* .5+.5;pigmentColor=mix(pigmentColor,palette[i],smoothstep(.28,.72,lane)*enabled);}vec3 spectrum=.55+.45*cos(6.28318*(vec3(0.,.33,.67)+wave*.7+time*.035));pigmentColor=mix(pigmentColor,spectrum,clamp(colourCount-3.,0.,1.)*pigment);vec3 amber=mix(pigmentColor*.45,pigmentColor*1.25,flow);vec3 col=mix(grey,amber,min(1.,colourCount)*(.3+.7*flow));gl_FragColor=vec4(mix(col+rim*.6,vec3(.65,1.,.93),glitch*.6),(.58+rim*.4)*(1.-glitch*.5));}'});const orb=mesh(new T.SphereGeometry(.65,48,32),orbMat,player.x,player.height+FLOAT_HEIGHT,player.z);const glow=new T.PointLight('#dcefe1',4,7);orb.add(glow);
 const dustGeo=new T.BufferGeometry(),dustPositions=[],dustSeeds=[],dustSizes=[];
 for(let i=0;i<(innerWidth<=650?300:700);i++){dustPositions.push((Math.random()-.5)*100,Math.random()*21-2,(Math.random()-.5)*100);dustSeeds.push(Math.random()*Math.PI*2);dustSizes.push(.045+Math.random()*.085)}
@@ -366,7 +423,7 @@ function updateAtmosphere(dt,t){mistUniforms.time.value=reduced?0:t;
 const interiors=createInteriors(renderer,templeSites,orbMat,()=>score.ctx);
 let templeCooldown=0;
 const secret=createSecret(scene,secretStructure,stone);
-const inhabitants=createInhabitants(scene,navigation,camera);
+const inhabitants=createInhabitants(scene,navigation,camera,templeSites);
 let sanctumSequence=null, revealTime=-1;
 let mobileSharedOpening=false;
 function openSanctumInMobileHall(){
@@ -470,9 +527,10 @@ const menuTravel=createMenuOrbTravel(orb,enterTempleFromOverview);
 const quickNav=createQuickNav(camera,templeSites,templeLights,
  index=>menuTravel.select(index,interiors.room,templeSites[interiors.state.index],secret.state.phase==='chamber',reduced),
  open=>{resetTouch();if(open)menuTravel.cancel();},orb,()=>interiors.state.index>=0?templeSites[interiors.state.index]:null);
-function overOpeningOrb(event){if(entered||quickNav.active||homeReturn||!orb.visible)return false;camera.updateMatrixWorld();const p=orb.position.clone().project(camera),rect=renderer.domElement.getBoundingClientRect();return p.z<1&&Math.hypot(event.clientX-(rect.left+(p.x*.5+.5)*rect.width),event.clientY-(rect.top+(-p.y*.5+.5)*rect.height))<=24;}
+const openingProjection=new T.Vector3();
+function overOpeningOrb(event){if(entered||quickNav.active||homeReturn||!orb.visible)return false;camera.updateMatrixWorld();const p=openingProjection.copy(orb.position).project(camera),rect=renderer.domElement.getBoundingClientRect();return p.z<1&&Math.hypot(event.clientX-(rect.left+(p.x*.5+.5)*rect.width),event.clientY-(rect.top+(-p.y*.5+.5)*rect.height))<=24;}
 renderer.domElement.addEventListener('click',event=>{if(overOpeningOrb(event))$('#enter').click();});
-renderer.domElement.addEventListener('pointermove',event=>{renderer.domElement.style.cursor=overOpeningOrb(event)?'pointer':'';});
+renderer.domElement.addEventListener('pointermove',event=>{const cursor=overOpeningOrb(event)?'pointer':'';if(renderer.domElement.style.cursor!==cursor)renderer.domElement.style.cursor=cursor;});
 renderer.domElement.addEventListener('pointerleave',()=>{renderer.domElement.style.cursor='';});
 
 addEventListener('wheel',event=>{if(quickNav.open){event.preventDefault();if(event.deltaY<=0)return;quickNav.toggle(false);zoomTarget=mobileView?.72:1;if(!entered)enter();return;}if(!entered||panel.open||(interiors.room&&!interiors.exploring))return;event.preventDefault();const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?innerHeight:1);zoomTarget=T.MathUtils.clamp(zoomTarget+delta*.0015,0,1)},{passive:false});
@@ -515,11 +573,16 @@ function restoreHallPosition(site){
  navigation.movingOrb=null;resetTouch();orb.visible=true;orb.position.set(player.x,player.height+FLOAT_HEIGHT,player.z);
 }
 const hudElements=Object.fromEntries(['zone','objective','hint','return','travel'].map(id=>[id,document.getElementById(id)]));
+function showHudButtons(travelHidden,returnHidden,experienceHidden){
+ if(hudElements.travel.hidden!==travelHidden)hudElements.travel.hidden=travelHidden;
+ if(hudElements.return.hidden!==returnHidden)hudElements.return.hidden=returnHidden;
+ if(experienceButton.hidden!==experienceHidden)experienceButton.hidden=experienceHidden;
+}
 function checkTemple(){
  if(interiors.state.index>=0||secret.state.phase!=='locked')hudElements.hint.classList.remove('temple-invitation');
- if(interiors.state.index>=0){const site=templeSites[interiors.state.index];setText(hudElements.zone,'TEMPLE OF '+site.name.toUpperCase());setText(hudElements.objective,interiors.near?.label||site.heading);setText(hudElements.hint,interiors.near?'A first study in '+site.theme.toLowerCase()+'.': 'Explore the three studies. Cross a glowing threshold to return.');hudElements.travel.hidden=true;hudElements.return.hidden=false;setText(hudElements.return,'Return to the Mantrium');experienceButton.hidden=true;return;}
+ if(interiors.state.index>=0){const site=templeSites[interiors.state.index];setText(hudElements.zone,'TEMPLE OF '+site.name.toUpperCase());setText(hudElements.objective,interiors.near?.label||site.heading);setText(hudElements.hint,interiors.near?'A first study in '+site.theme.toLowerCase()+'.': 'Explore the three studies. Cross a glowing threshold to return.');showHudButtons(true,false,true);setText(hudElements.return,'Return to the Mantrium');return;}
 
- if(secret.state.phase==='chamber'){setText(hudElements.zone,'THE SECRET SANCTUM');setText(hudElements.objective,'A moment of insight.');setText(hudElements.hint,'Approach Guru for a personal reading.');hudElements.travel.hidden=true;hudElements.return.hidden=true;setText(hudElements.return,'Return to the Mantrium');experienceButton.hidden=true;return;}
+ if(secret.state.phase==='chamber'){setText(hudElements.zone,'THE SECRET SANCTUM');setText(hudElements.objective,'A moment of insight.');setText(hudElements.hint,'Approach Guru for a personal reading.');showHudButtons(true,true,true);setText(hudElements.return,'Return to the Mantrium');return;}
  setText(hudElements.return,'Return to the centre');
 
  const next=templeAt(player.x,player.z,player.height);
@@ -530,11 +593,12 @@ function checkTemple(){
  inside=next>=0;const site=templeSites[next];
  if(event.entered>=0){interiors.enter(next,()=>{templeCooldown=performance.now()+1800;orb.visible=true;checkTemple();},{prepareExit:()=>{restoreHallPosition(site);visualHeight=player.height;velocity.set(0,0);},hideAtStart:!orb.visible,x:player.x,z:player.z,height:player.height,dx:(lastHallPosition.x-site.x)/Math.max(.01,Math.hypot(lastHallPosition.x-site.x,lastHallPosition.z-site.z)),dz:(lastHallPosition.z-site.z)/Math.max(.01,Math.hypot(lastHallPosition.x-site.x,lastHallPosition.z-site.z))});score.visitTemple(next);}
  setText(hudElements.zone,site?'TEMPLE OF '+site.name.toUpperCase():'THE CENTRAL CROSSING');
- setText(hudElements.objective,site?site.heading:visited?'Carry what you discover.':'To activate the Secret Sanctum, visit all 4 temples.');
  hudElements.hint.classList.toggle('temple-invitation',!site&&!visited&&secret.state.phase==='locked');
- setText(hudElements.hint,site?site.theme+'. Leave on any side to carry its '+site.pigment+' pigment.':visited?journey.completed.size+' of '+templeSites.length+' temples visited.':'');
- if(!inside&&secret.state.phase!=='locked'){setText(hudElements.objective,secret.state.phase==='lowering'?'The centre is opening.':'A passage awaits.');setText(hudElements.hint,'4 of 4 temples visited.'+(mobileView?'\n':' ')+'Return to the centre and enter the circular opening.');}
- hudElements.travel.hidden=inside;hudElements.return.hidden=!inside;experienceButton.hidden=!inside;
+ if(!inside&&secret.state.phase!=='locked'){setText(hudElements.objective,secret.state.phase==='lowering'?'The centre is opening.':'A passage awaits.');setText(hudElements.hint,'4 of 4 temples visited.'+(mobileView?'\n':' ')+'Return to the centre and enter the circular opening.');}else{
+  setText(hudElements.objective,site?site.heading:visited?'Carry what you discover.':'To activate the Secret Sanctum, visit all 4 temples.');
+  setText(hudElements.hint,site?site.theme+'. Leave on any side to carry its '+site.pigment+' pigment.':visited?journey.completed.size+' of '+templeSites.length+' temples visited.':'');
+ }
+ showHudButtons(inside,!inside,!inside);
 }
 const keys=new Set(),velocity=new T.Vector2(),stick=new T.Vector2();addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m' && !e.repeat && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey && !panel.open && !e.target.closest('input,textarea,select,[contenteditable=true],.crystal-viewer')){showPage('map');return;}if(e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable="true"]') || (e.key===' ' && e.target.closest('button,a[href]')) || panel.open||(document.body.classList.contains('temple-ui')&&!document.body.classList.contains('temple-gallery')))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase())});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();stick.set(0,0)});panel.addEventListener('close',()=>keys.clear());const joy=$('#joystick');
 let stickPointer=null,stickBounds=null;
@@ -683,13 +747,22 @@ function drawBoundaryBump(now){
  const shift=phase<1 ? .22*Math.sin(phase*Math.PI*2)*(1-phase)**2 : 0;
  orbMat.uniforms.bumpOffset.value.copy(bumpDirection).multiplyScalar(shift);
 }
+const playerBody={owner:'player',x:0,z:0,y:0,radius:.65};
+function syncPlayerBody(){
+ playerBody.x=player.x;playerBody.z=player.z;playerBody.y=player.height+FLOAT_HEIGHT;
+}
+const hallFog=new T.Color('#284449'),chamberFog=new T.Color('#a4b9bd');
 let lastSanctumMenu=false, lastCameraMenuOpen=false;
-const target=new T.Vector3(),look=new T.Vector3();function animate(now){adjustRenderResolution(now,now-last);sizeGlassRefraction();
+const target=new T.Vector3(),look=new T.Vector3(),blendedRotation=new T.Quaternion();function animate(now){adjustRenderResolution(now,now-last);sizeGlassRefraction();
  const dt=T.MathUtils.clamp((now-last)/1000,0,.08);last=now;menuTravel.update(dt,quickNav.blend);const t=now/1000;orbMat.uniforms.time.value=reduced?0:t;const hallVisible=(secret.state.phase!=='chamber' && (interiors.state.blend<1 || interiors.state.target===0)) || quickNav.active || quickNav.open;
  if(hallVisible){updateAtmosphere(dt,t);cosmos.update(t,reduced);celestial.update(t,reduced,.35-4*secret.state.amount);nature.update(t,reduced,orb.position);glassApproaches.update(t,reduced,camera.position.y,orb.position);clouds.update(t,reduced,mouseTilt,camera.position.y>32,orb.position,camera.position.y);}
  const bridgeWasMoving=secret.state.phase==='lowering';
  secret.update(dt,player);
- if(bridgeWasMoving || secret.state.phase!==lastSecretPhase)invalidateHallShadow();if(secret.state.phase!==lastSecretPhase){if(secret.state.phase==='opening'&&entered)revealTime=0;if(secret.state.phase==='falling')score.cue('fall');if(secret.state.phase==='chamber')score.unlock(5);lastSecretPhase=secret.state.phase;}navigation.orbs=interiors.state.index<0&&secret.state.phase!=='chamber'?[...inhabitants.bodies,...presence.bodies,{owner:'player',x:player.x,z:player.z,y:player.height+FLOAT_HEIGHT,radius:.65}]:[];
+ if(bridgeWasMoving || secret.state.phase!==lastSecretPhase)invalidateHallShadow();if(secret.state.phase!==lastSecretPhase){if(secret.state.phase==='opening'&&entered)revealTime=0;if(secret.state.phase==='falling')score.cue('fall');if(secret.state.phase==='chamber')score.unlock(5);lastSecretPhase=secret.state.phase;}navigation.orbs.length=0;
+ if(interiors.state.index<0&&secret.state.phase!=='chamber'){
+  syncPlayerBody();
+  navigation.orbs.push(...inhabitants.bodies,...presence.bodies,playerBody);
+ }
  const previousInteriorBlend=interiors.state.blend;
  interiors.update(dt,reduced);
  openSanctumInMobileHall();
@@ -700,7 +773,7 @@ const target=new T.Vector3(),look=new T.Vector3();function animate(now){adjustRe
  if(homePending&&interiors.state.index<0)returnToOpening();
 if(secret.state.phase==='lowering'||secret.state.phase==='opening'){const heights=navigation.surfaces(player.x,player.z);if(heights.length)player.height=heights.sort((a,b)=>Math.abs(a-player.height)-Math.abs(b-player.height))[0];}
 document.body.classList.toggle('secret-interior',secret.state.phase==='chamber');if(secret.state.phase==='chamber'){orb.visible=true;checkTemple();}
-if(visited){const elapsed=t-pigmentAt;orbMat.uniforms.pigment.value=T.MathUtils.clamp(elapsed/.8,0,1);orbMat.uniforms.colourCount.value=Math.max(0,journey.completed.size-1)+orbMat.uniforms.pigment.value}if(!reduced){jets.forEach(({p,curve,offset})=>p.position.copy(curve.getPoint((t*.5+offset)%1)));portals.forEach(portal=>portal.material.opacity=.13+Math.sin(t)*.035)}if(entered&&revealTime<0&&!visitorView&&!panel.open&&!quickNav.active&&!secret.exiting&&!document.body.classList.contains('birth-reading-active')){let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+stick.x,z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+stick.y;const input=frameInput.set(x,z).clampLength(0,1);input.multiplyScalar(7);
+if(visited){const elapsed=t-pigmentAt;orbMat.uniforms.pigment.value=T.MathUtils.clamp(elapsed/.8,0,1);orbMat.uniforms.colourCount.value=Math.max(0,journey.completed.size-1)+orbMat.uniforms.pigment.value}if(!reduced){jets.forEach(({p,curve,offset})=>p.position.copy(curve.getPoint((t*.5+offset)%1)));const portalOpacity=.13+Math.sin(t)*.035;for(const portal of portals)portal.material.opacity=portalOpacity}if(entered&&revealTime<0&&!visitorView&&!panel.open&&!quickNav.active&&!secret.exiting&&!document.body.classList.contains('birth-reading-active')){let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+stick.x,z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0)+stick.y;const input=frameInput.set(x,z).clampLength(0,1);input.multiplyScalar(7);
 if(stickPointer!==null)velocity.copy(input);
 else if(interiors.state.index<0 && secret.state.phase!=='chamber' && input.lengthSq()>0){
  // Ease speed along the currently held keys. A released direction contributes no sideways momentum.
@@ -720,7 +793,7 @@ if(inRoom){
  if(!presence.blocked(nx,ny,nz,'secret') && Math.hypot(nx,nz)>=1.12)secret.move(player,dx,dz);
  canBump=!secret.exiting;
 }else if(secret.state.phase!=='falling'){
- if(templeAt(player.x,player.z,player.height)<0)lastHallPosition={...player};
+ if(templeAt(player.x,player.z,player.height)<0)Object.assign(lastHallPosition,player);
  if(velocity.lengthSq()>1e-12 || secret.state.phase==='lowering'||secret.state.phase==='opening')navigation.move(player,dx,dz,'player');
 }else canBump=false;
 checkBoundaryImpact(now,dx,dz,position.x-fromX,position.z-fromZ,canBump && input.lengthSq()>.04);
@@ -728,7 +801,8 @@ orb.position.x=player.x;orb.position.z=player.z;checkTemple();
 }else{holdingBoundary=false;bumpStarted=-Infinity;}
 drawBoundaryBump(now);
 if(secret.exiting){orb.position.x=player.x;orb.position.z=player.z;visualHeight=player.height;velocity.set(0,0);keys.clear();stick.set(0,0);}
-visualHeight=secret.state.phase==='falling'?player.height:T.MathUtils.damp(visualHeight,player.height,12,dt);orb.position.y=visualHeight+FLOAT_HEIGHT+(reduced?0:Math.sin(t*1.7)*.06);if(entered){zoomBlend=reduced?zoomTarget:T.MathUtils.lerp(zoomBlend,zoomTarget,1-Math.exp(-11*dt));let u=(reduced?1:entranceEase((now-descent)/4500))*zoomBlend;target.set(orb.position.x*.65,20,orb.position.z+23);target.y+=.35;camera.position.lerpVectors(overviewPosition.set(0,105/Math.min(1,camera.aspect),1),target,u);look.set(orb.position.x*.7,.35,orb.position.z-5);look.multiplyScalar(u);
+const followHeight=secret.state.phase==='chamber'?sanctumHoverFloor(player.x,player.z):player.height;
+visualHeight=secret.state.phase==='falling'?player.height:T.MathUtils.damp(visualHeight,followHeight,12,dt);orb.position.y=visualHeight+FLOAT_HEIGHT+(reduced?0:Math.sin(t*1.7)*.06);if(entered){zoomBlend=reduced?zoomTarget:T.MathUtils.lerp(zoomBlend,zoomTarget,1-Math.exp(-11*dt));let u=(reduced?1:entranceEase((now-descent)/4500))*zoomBlend;target.set(orb.position.x*.65,20,orb.position.z+23);target.y+=.35;camera.position.lerpVectors(overviewPosition.set(0,105/Math.min(1,camera.aspect),1),target,u);look.set(orb.position.x*.7,.35,orb.position.z-5);look.multiplyScalar(u);
  if(mobileView){
   // Keep the orb on the optical axis as the overview blends into exploration.
   const entrance=reduced?1:entranceEase((now-descent)/4500);
@@ -743,7 +817,7 @@ smoothedTilt.lerp(tiltEnabled?mouseTilt:zeroTilt,1-Math.exp(-3*dt));
 let tiltScale=entered?zoomBlend*(reduced?1:entranceEase((now-descent)/4500)):0;
 const hoverLook=entered?frameLook.copy(look):frameLook.set(0,0,0);
 // Blend the underlying view first, then apply one continuous hover offset.
-if(homeReturn){homeReturn.elapsed+=dt;const u=reduced?1:entranceEase(homeReturn.elapsed/2.4);camera.position.lerpVectors(homeReturn.position,camera.position.clone(),u);camera.quaternion.copy(homeReturn.quaternion.clone().slerp(camera.quaternion,u));hoverLook.lerpVectors(homeReturn.look,hoverLook,u);tiltScale=T.MathUtils.lerp(homeReturn.scale,0,u);if(u>=1){homeReturn=null;$('#intro').classList.remove('returning');}}
+if(homeReturn){homeReturn.elapsed+=dt;const u=reduced?1:entranceEase(homeReturn.elapsed/2.4);camera.position.lerpVectors(homeReturn.position,camera.position,u);camera.quaternion.copy(blendedRotation.copy(homeReturn.quaternion).slerp(camera.quaternion,u));hoverLook.lerpVectors(homeReturn.look,hoverLook,u);tiltScale=T.MathUtils.lerp(homeReturn.scale,0,u);if(u>=1){homeReturn=null;$('#intro').classList.remove('returning');}}
 hoverBase.position.copy(camera.position);hoverBase.quaternion.copy(camera.quaternion);hoverBase.look.copy(hoverLook);hoverBase.scale=tiltScale;
 camera.position.x+=smoothedTilt.x*T.MathUtils.lerp(.12,.9,tiltScale);
 camera.position.y+=smoothedTilt.y*.65*tiltScale;
@@ -791,30 +865,35 @@ const speechCameraSettled=(reduced||now-descent>=4500)&&!quickNav.active&&!quick
 const muteSpeech=!!visitorView||secret.exiting||!entered||!speechCameraSettled||(!interiors.room&&secret.state.phase!=='chamber'&&(zoomBlend<speechZoomLimit||zoomTarget<speechZoomLimit));
 if(document.body.classList.contains('speech-muted')!==muteSpeech)document.body.classList.toggle('speech-muted',muteSpeech);
 fireflies.update(dt,t,orb.position,interiors.state.index<0&&!secret.fade&&secret.state.phase!=='chamber',reduced,innerHeight*renderer.getPixelRatio());
-{const body=navigation.orbs.find(o=>o.owner==='player');if(body){body.x=player.x;body.z=player.z;body.y=player.height+FLOAT_HEIGHT;}}const room=interiors.room;
+syncPlayerBody();const room=interiors.room;
 const localPlayer=room?{x:interiors.state.x,z:interiors.state.z,height:0}:player;
 const sanctum=secret.state.phase==='chamber';
 const exploring=entered&&secret.state.phase!=='falling'&&(!room||interiors.exploring);
 const zone=room?templeSites[interiors.state.index].name.toLowerCase():sanctum?'secret':'hall';
 syncLocation(zone, interiors.linkedStory);
-presence.update(dt,localPlayer,[...journey.completed].reduce((mask,i)=>mask|(1<<i),0),exploring,entered,zone==='service'?'intelligence':zone,room?.scene||scene,!menuActive&&!panel.open);
+let visitedMask=0;for(const site of journey.completed)visitedMask|=1<<site;
+presence.update(dt,localPlayer,visitedMask,exploring,entered,zone==='service'?'intelligence':zone,room?.scene||scene,!menuActive&&!panel.open);
 inhabitants.update(dt,t,localPlayer,journey.completed.size,exploring,reduced,room?.orb.position||orb.position,sanctum,!muteSpeech,room);
-updateCanvasPresentation(renderer.domElement, 1 - secret.fade, zoomBlend);scene.fog.color.set(secret.state.phase==='chamber'?'#a4b9bd':'#284449');scene.fog.density=secret.state.phase==='chamber'?.018:.009*Math.min(1,105/Math.max(20,camera.position.y));scene.fog.density=T.MathUtils.lerp(scene.fog.density,.0008,quickNav.blend);const groundX = orb.position.x, groundY = orb.position.y, groundZ = orb.position.z;
-if (entered && !room && !sanctum && secret.state.phase !== 'falling' && !visitorView) {
-  const influence = stairInfluence(groundX,groundZ,player.height,templeSites);
-  const floor = stairHoverFloor(player.height,visualHeight,influence);
-  orb.position.y += floor-visualHeight;
-  // Height follows the tread. The visible orb stays directly above the navigation position.
+updateCanvasPresentation(renderer.domElement, 1 - secret.fade, zoomBlend);scene.fog.color.copy(sanctum?chamberFog:hallFog);scene.fog.density=secret.state.phase==='chamber'?.018:.009*Math.min(1,105/Math.max(20,camera.position.y));scene.fog.density=T.MathUtils.lerp(scene.fog.density,.0008,quickNav.blend);const groundX = orb.position.x, groundY = orb.position.y, groundZ = orb.position.z;
+if (entered && !room && !sanctum && secret.state.phase !== 'falling') {
+  orb.position.y += hallHoverFloor(groundX,groundZ,player.height,templeSites,STAIR_RUN,visualHeight)-visualHeight;
 }
+// The opaque loader hides the world until prepareOpening requests a complete,
+ // GPU-fenced draw. Avoid continually resubmitting the hall in the meantime.
+ if(openingWarmed&&!openingDrawn&&!entered&&!menuActive&&arrivalScreen?.isConnected&&document.body.classList.contains('is-loading')){
+  orb.position.set(groundX,groundY,groundZ);
+  return;
+ }
 menuTravel.beforeRender(room?.orb);
 presence.arrange(zone,room,room?.orb||orb);
 updateOrbShadow(orb.visible&&interiors.state.index<0&&secret.state.phase!=='falling'&&secret.state.phase!=='chamber',presence.shadows);bloom.render(()=>menuActive&&interiors.state.index<0?renderCloudScene(renderer,scene,camera):interiors.render(scene,camera,zoomBlend,orb,Math.max(quickNav.blend,revealBlend)))
+openingWarmed=true;
 if(openingDrawn){const done=openingDrawn;openingDrawn=null;done();}
 menuTravel.afterRender();
 orb.position.set(groundX,groundY,groundZ);
 }
 // The lifecycle loop draws the complete scene, including bloom, behind the opaque loader.
-let openingDrawn;
+let openingDrawn,openingWarmed=false;
 function nextOpeningDraw(){
  return new Promise(resolve=>{openingDrawn=resolve;});
 }

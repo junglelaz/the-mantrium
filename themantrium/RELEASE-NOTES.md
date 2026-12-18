@@ -1,3 +1,12 @@
+## 18 December 2026 · Loading, rendering and orb movement
+
+- The hall and deep links preload their own application bundles. The original modules remain the editable source.
+- The opening tree uses a losslessly packed payload with the original GLB as fallback. Static stone geometry reuses matching vertices. The glass pass skips trees outside the area sampled by the glass.
+- Visitor orbs, local players and guides follow continuous height profiles over the stairs. The floor geometry, collision heights and shared position data are unchanged.
+- The offline replay tests use Node.js 22.15 or later. Run `npm test` from the repository root. No server or multiplayer credentials are needed.
+- To regenerate the JavaScript bundles, install the pinned development dependency with `npm install` and run `npm run build`. Run `npm run check` to verify the checked-in bundles and page references without rewriting them. The tree payload is a separate static asset.
+- Publish new versioned assets before the HTML pages. Keep previous versions available for cached pages and update any cache rules that match specific filenames.
+
 ## Heaven 114
 
 - Saved complete pre-atmosphere release closer113 and its checksums under work/backups/pre-ethereal-closer113, with restore instructions.

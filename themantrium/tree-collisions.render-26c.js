@@ -30,6 +30,9 @@ export function createTreeCollisions(){
   triangle.b.fromBufferAttribute(p,index?index.getX(i+1):i+1);
   triangle.c.fromBufferAttribute(p,index?index.getX(i+2):i+2);
  }
+ // Each axis spans at most 25 cells (longest extent / 24). The local
+ // query is clipped to those same bounds, so radix 32 is collision-free.
+ const branchKey=(i,j,k)=>i+32*(j+32*k);
  function addBranches(geometry,matrices){
   geometry.computeBoundingBox();
   const extent=geometry.boundingBox.getSize(new T.Vector3());
@@ -41,7 +44,7 @@ export function createTreeCollisions(){
    for(let x=Math.floor(box.min.x/size);x<=Math.floor(box.max.x/size);x++){
     for(let y=Math.floor(box.min.y/size);y<=Math.floor(box.max.y/size);y++){
      for(let z=Math.floor(box.min.z/size);z<=Math.floor(box.max.z/size);z++){
-      const cellKey=key(x,y,z);
+      const cellKey=branchKey(x,y,z);
       let ids=bins.get(cellKey);
       if(!ids){ids=[];bins.set(cellKey,ids);}
       ids.push(id);
@@ -66,7 +69,7 @@ export function createTreeCollisions(){
    for(let i=Math.floor(min.x/size);i<=Math.floor(max.x/size);i++)
     for(let j=Math.floor(min.y/size);j<=Math.floor(max.y/size);j++)
      for(let k=Math.floor(min.z/size);k<=Math.floor(max.z/size);k++){
-      const ids=tree.bins.get(key(i,j,k));
+      const ids=tree.bins.get(branchKey(i,j,k));
       if(!ids)continue;
       for(const id of ids){
        if(seen.has(id))continue;
