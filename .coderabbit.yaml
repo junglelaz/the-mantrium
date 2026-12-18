@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+reviews:
+  path_filters:
+    - '!themantrium/temple-{arrival,hall,inside,stories}.*.js'
+    - '!themantrium/public/nature/tree/*.{bin,glb}'
+  path_instructions:
+    - path: 'themantrium/*.js'
+      instructions: |
+        Check Three.js object lifetimes, per-frame allocations, draw calls and redundant GPU work.
+        Flag changes that cause visual regressions, block the first usable frame or break touch controls.
+        For movement, check smooth ascent and descent, deck selection, collision heights and presence replay.
+    - path: 'tests/**/*.mjs'
+      instructions: |
+        Check that multiplayer tests stay deterministic and offline. When motion changes, look for coverage of
+        both directions, different frame rates, delayed snapshots and zone changes.
+    - path: 'tools/build.cjs'
+      instructions: |
+        Verify entry points, import maps, preload URLs and content hashes stay in sync across all site routes.
