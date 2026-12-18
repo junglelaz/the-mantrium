@@ -1,0 +1,12 @@
+{
+  "name": "the-mantrium",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.15.0" },
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "check": "node tools/build.cjs --check",
+    "test": "node --test tests/orb-motion.mjs"
+  },
+  "devDependencies": { "esbuild": "0.25.12" }
+}
