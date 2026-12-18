@@ -1,0 +1,4 @@
+# LiteSpeed handles requests inside this real directory in its own routing context.
+RewriteEngine On
+RewriteCond %{THE_REQUEST} "\s/+themantrium(?:/index\.html|/)?(?:[?\s])" [NC]
+RewriteRule ^(?:index\.html)?$ https://www.mantrium.io/ [R=301,L,NC]

@@ -1,0 +1,10 @@
+/* Body copy follows its tile's inner edges. Comparison notes retain their
+   alignment with the corresponding image column. */
+#temple-pages .reading-content :is(.chapter-copy, .hero-copy) p:not(.comparison-caption-after),
+#temple-pages .hero-copy .reading-deck:not(.comparison-caption-after) {
+  max-width: none;
+}
+
+.crystal-controls .orb-hint:not([hidden]) {
+  padding-inline-start: 8px;
+}
